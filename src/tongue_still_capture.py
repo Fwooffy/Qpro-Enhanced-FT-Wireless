@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import textwrap
 import time
@@ -24,6 +25,14 @@ class TongueStillPrompt:
     guide: str = "Tongue fully hidden"
     recommended_captures: int = 6
     minimum_captures: int = 4
+
+
+def pose_example_key(value: TongueStillPrompt) -> str:
+    # Include the context and targets so cards with the same title can have
+    # different renders. Wording and recommended still counts can change freely.
+    identity = json.dumps([value.name, value.context, sorted(value.targets.items())],
+                          ensure_ascii=True, separators=(",", ":"))
+    return hashlib.sha256(identity.encode("ascii")).hexdigest()[:24]
 
 
 def prompt(

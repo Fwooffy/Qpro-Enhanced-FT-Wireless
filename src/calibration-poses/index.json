@@ -1,0 +1,1764 @@
+{
+  "blenderVersion": "4.5.16 LTS",
+  "catalogs": {
+    "arc": [
+      "3fbfef3574ac059f15277868",
+      "43db7d08e7597bcac2dd6f97",
+      "0753bd4c3ca968a7a3a63f3c",
+      "7b4d782be43e281b383ad0bd",
+      "38d8b8e182eb3ce7cb178801",
+      "e693464a0dccecd01a50764d",
+      "96108056a820af6608791325",
+      "90e1c51fb015ff80ba6276dd",
+      "1ed353915e041bd2988bda10",
+      "f5a84f737ed139bcdb4a314c",
+      "5672a180252391d064821e2f",
+      "9f42baa0f617c0c72f9042b5",
+      "84bee59d0b73b7f648626654",
+      "e97c4964aea707fc5b73ad66",
+      "cfa4481575257d012a734921",
+      "07b3c09b7f183a89bf017781",
+      "58ac9b19c87a9621b46c0f47",
+      "b61b0e0397d2ab45648aaad2",
+      "2201f2b959d76fcc063134b8",
+      "fef2465aa2f89621ca8e9561",
+      "23caed0eee6af970b4acbda4",
+      "cc1aeafc10f023f598b7cb54"
+    ],
+    "corrections": [
+      "2e4337da537d484dc8ec6fa5",
+      "3fd39423a03359c16dd8aef4",
+      "c23a5048ae45ecacc6906b75",
+      "5c739aed60b2a15ae6cd8b7c",
+      "a18cb6a6e18f90441a5a1e00",
+      "7a3a09395e19dbec1a53edaf",
+      "c9e37d4b5e44fb6a46c9f7ec",
+      "7d0d17c4c5ec8fb57662a5d9",
+      "9c928be7a3d8539d51029fa6",
+      "3188757ac0f91b47e58fc663",
+      "e3fdc6e0f21bbad45d470e4d",
+      "c0fdfdf21f792dba0ca6847a",
+      "32ea06d49eb6722c0280f2be",
+      "09d46b557e19617a3ebdea93",
+      "bf721cf4e94558725203e30a",
+      "7f6ba73522d9a769dee50969",
+      "83c7a7fd86687efb0bb47c10",
+      "067b69f88b1b667b9b471b82",
+      "48e6935ed7e9e930ee12236c",
+      "60fc23368d761e66ac927211",
+      "1f1ee40a47fd867267cac332",
+      "4cea83deb46cd15a8ca6bf7e",
+      "827615bc6a033ca05a4f69a2",
+      "961cfb1869c3dc1c5105a29e"
+    ],
+    "full": [
+      "0ebbb6180e9f9a55565e839d",
+      "8eb9f7a375b9bd0b364d8c3c",
+      "dce8dfd60a26a680dab9da48",
+      "692ae9d3f362000570021097",
+      "2b78e0178fd5f6d9ecc103f7",
+      "0d3b06a300d3fe15ecc770f6",
+      "9dcd3595b238afcd5343c4c8",
+      "ed9687ec320570d6e5a219fd",
+      "fc2f711819a934ddd8f730de",
+      "b3590a2672ba7253b89e62a8",
+      "87a518e09da007ad8e2c87af",
+      "28763abdc272efd08c484aa6",
+      "baea2026ca7d3a1f50b34391",
+      "cba7fac885c4c736e6eca75a",
+      "ccf64ee004dd1e99f5659f3b",
+      "9ccd6cb97b852f34155818a7",
+      "e79c4a5ade1c99619633b62f",
+      "c0217537932a53144f10233e",
+      "f56fd7189b175f9904a16267",
+      "fe4fa5e58c24d9f1da3a6107",
+      "3bf9d744b0de565784b958b9",
+      "d5a4ad5cd6dae2f99b2f0b92",
+      "ef598c3daad062677787ab61",
+      "b519cc6684fd4ef38cfd63e2",
+      "88a8a34200eb765daeb35366",
+      "49b67651e8f48047a6f1ac95",
+      "4f1b93bcd91bc7caf651fe91",
+      "85bd2004504187bbc89b76fa",
+      "694153bf5eafb06dc4584576",
+      "218e8da61def4e5a0ea49627",
+      "ed775385c9ed29c217f1e0bc",
+      "8e3c2cabee9d1d33eb38e2ae",
+      "c66fb6a54c3dfdb5e7750c37",
+      "0020608bfd5725c8029ae432",
+      "e9db9fbe37092de3d6897aa4",
+      "85bc5fa8d374ed282cfea656",
+      "b02fdc29e948bbb67c7a8f85",
+      "afe62af618c81523b7049e9b",
+      "0f5b4390514c17990e09b460",
+      "919ce33ed55885ec91c177f6",
+      "bfa67627331abd5a8646d5cf",
+      "f60234c8f26fc8a0fa51b871",
+      "43cc76d336b7acce5fd809ed",
+      "132c33b2d01f6bdb9c79071f",
+      "9494d3e39e40ef36782dc592",
+      "55c7040e34074a7a18db856f",
+      "237a5e32a638d2cf478baa02",
+      "71f06ae4c8be2d6abcf72318",
+      "4ecd96e1ccb4c773e5382104",
+      "6afcb34c90beede199facc69",
+      "851c6747a517f57368feff54",
+      "15cee9e15d39eac82a861906",
+      "ff2f39a80c37adc942b74eb5",
+      "89e624a4582e41af2abdd451",
+      "21741f7d4fc5eefe21a4f168",
+      "20ad3a3f4f9f0a5110e10e64",
+      "cad4588efcc2e71cd2782755",
+      "65f66ea1530c06fa75c687d9"
+    ],
+    "quick": [
+      "5334c707193aa56f60db81b6",
+      "1707f764d110d99a213b6904",
+      "8aafca6eef221e8b5184afa6",
+      "deee4bad731cfadeb273af55",
+      "8d2e627788401a5adda44c3e",
+      "a0e62f95275f76eb00b52779",
+      "d763a9aa79ccb845acb0c2a1",
+      "8e4d5d8e7eaea7bcc00e0625",
+      "e5d5ae379082e20c331f6744",
+      "2b2c9ec79ff66d71678b5ac2",
+      "da811ddf043734f1d3908b14",
+      "098fe6d6dcd703ee8978b29c",
+      "ba424106a33bf10915fbb040",
+      "5b8d5bb9e6e8a5b3ba228ee4",
+      "227ddb464c5c5a8f3d1f16df",
+      "4bdd3067f0b762d87a749be0"
+    ]
+  },
+  "format": "JPEG quality 93, opaque dark teal background",
+  "generatorVersion": 5,
+  "imageSha256": {
+    "03eb7df1e4d03a5f9400001b.jpg": "a450c44e75541a7da71fd55600b714ff8d79d256df554b6385148aa79fd193d3",
+    "07b0cb09dccd9ce58fdb0a9d.jpg": "0d9cc976853c6b55f3d7c04b784315cab4a39180e3154fa24c2ffcb30f43917a",
+    "089f448985ffe70097a2c574.jpg": "8112dff6c6df363868737ff36682536db3e78a3c011a0c2f605bfe195aae1df8",
+    "0c614e93c759d73b6799f473.jpg": "6996965456008584f469974a712c0625881d4a8436d58d3146bbc38f03654a1a",
+    "0c890843cb7dc8d5f49f292c.jpg": "b4a32c38254b5c5f1ce665976bc020167ffe127a0db0e8c1371257af5c323144",
+    "0ed7a0f5cec35f8fd4b1f418.jpg": "e3fbb28371766b3d32d21b39709617076422fea57d3d11a1ea09a6532fdc8490",
+    "1081cf96ab2ef93f9edfb79d.jpg": "9c1d0b27df05cedae2e02cc039fed7cd0444da1bf8ef3dc5026372d170523971",
+    "166d6e1b80bbfe3eccb89ae8.jpg": "3a9aa4791a8703b7914d4722a44483f8b6b29e08cfd88605c1b8b00e5fc757f6",
+    "17246f975dd6c8cb85d8808c.jpg": "2474ee6dac6f9f40a6e0ff0037a892c3b0381745c7a0f80be308e248400c4deb",
+    "19ac67f9c501074d22343036.jpg": "e9efcb5bc204a56b1df246b1282569cd8439b5760177cea53994d43245a1d0ed",
+    "1ab28ad04c2a3dbb3ca6743a.jpg": "e6eacbb645504ff5b55d3c21e565505bbd1e2c440eef40a04cd1f2d17cf91aa9",
+    "1b148e579d85d4f03d5bba87.jpg": "f61a4fb1914e18d4c0ee3e268ce229b93c38d3f487cfee80d29bb7c68882dfd3",
+    "1e871094ed46584be64a5a39.jpg": "1d07fadda2b398e321b893dcdcf7247e0c9c1cbeea50ec1d1855aba4296b3112",
+    "1f37c6370f59509f92a504f6.jpg": "bfd6099605455314e7821caeeef07ff4ccf3609f7533c81d8a872f48679f1ecf",
+    "223b199ed01a6fa970dbf1a9.jpg": "6d39f99022c08d4f3ac990b4af7ee289da137195033c091b656aca53bf382112",
+    "2cdd638e676fe4229b354c97.jpg": "de1d424086e08e4698a546935a4f884781e600966317653636922cca507fcd32",
+    "2d20280dceacb7db3d7dae7b.jpg": "e047a33b26c6272b09f226aa2d7784f948f9bc4e184e52a3c2cf1a61f9cf170c",
+    "2dd7135a97c1d45fbb8c620b.jpg": "e7c34183cb59514223c158ff2dc2fe36bef39fbc4c23aada086fd5869a4ed3be",
+    "36cc6a2605a860eb44b5e910.jpg": "525f893938c6ac691d18af4a65395c77ac7b8cf6a5ac9a04064d05bdf4219545",
+    "36dd178e8e6d3e49b3db474f.jpg": "a23f2de05f92a9a0050f00fdb91cb3e392d2a57c1d4ab5dd7a8c4f26425db354",
+    "417490ca06ebea873c5a04a3.jpg": "c3d2a0b2f1c6d388860b80e98c1aa461a9179beb1c80e00917433f78622109c0",
+    "52a93da6c7e85d5d1f849647.jpg": "740d52f4dc1d2e8ece7b1bf01027c0eb58eb25ad6502541cf2f5d8ff0b03dfbb",
+    "53eb158fb8807e9379b26097.jpg": "0ee8cec8e46b8c495553bca365292b63a80b32639dab99ee5b536c96c14a9f48",
+    "580aeae58dce0bb298ac5c66.jpg": "0ee8ca9c67f020251a555a83add2ec0b194a32cdcba3b1dc1167bfe80e549236",
+    "5a9a1b7c2bfc6850e161d25d.jpg": "ff307f686bd114e4e2f88a216631d4d8211287b781a851815f200640a460fa45",
+    "6bcabc70ac9e7e6943898cbd.jpg": "ea9043d5b00eedd837588efccc159fa1bd322125c8eb411467b7f25ecbb74149",
+    "6dbf5dbf50d61b7def0878c9.jpg": "dfa5c4da1eef78c418a5a50ebaaf171a5854da5b1aad5c460a0fedde9eb99c23",
+    "70a30b43ddb66c63c03d1075.jpg": "f810f425838aa41b5e322397e00a87ee4f65f2a6ae1b33c15a969f128f3040ea",
+    "72bab49703d05d01f3953abb.jpg": "4c7d6f9568a5eff5ed2649749340ef92e02d4331f71d2e6defa41b55b2fd9dc3",
+    "73120963180398ee18569f41.jpg": "e33751be570e52c3b1857063d947c87919043b51b70e6ffa3f88ef3caaa16772",
+    "76a617d9ebb458ae08fcb0c9.jpg": "91ab607180b1d71ad57ae17aab95d8f03daa4ec95a49af24c9091580490c7364",
+    "79d2e124e5f82126a98c7c04.jpg": "6c415347f261124135dac35d8c495b0b14cee4b254c8b01860d65cf2c107efa9",
+    "7bf69c482584806e810affce.jpg": "3c3e4bfca3fd72b72a2208dfeff7197b4d2c37b1e4b38aadbbaa2fa7954ac39f",
+    "7cfc6951f1dde4cdd23b5a60.jpg": "b3828adca448d68fc77b8445c1890ebe8b3ed3977e6e4662607818a31fb054ff",
+    "7efc1b26c3bc040c11e6a500.jpg": "2237fe8c67fc9de6d1788536bd75d49258069903e53c7145d98c118795b99b73",
+    "8a2a1f244d7b4d866914f351.jpg": "3c57d8d5de31752c47f369f8ac502edfd4d811fde88d9db5a9552d898824a4cb",
+    "9188a1abcf7a8891e0e37bc9.jpg": "c2edde07f3eb3ceb3a204bcb8fb1ce50982cd22be714e1692b2bafc239a893c4",
+    "924a29991c78c434ae80d5a4.jpg": "46532f9840329c60f330b90d6fc823e0495ba8557b429ec0d7b06b83b7128840",
+    "94a4778fde02944e4d246fa1.jpg": "785c55e5cf6930cf77a8cd7532e098d96cb2330e3921491aef8fcb633cd105c8",
+    "950047f3e8dbbe4b184f189d.jpg": "297a3c588ea47d7db4ff3886ae9f8bfc7b7f5e24c2195636eaa49e47830760fc",
+    "97767a953e1b9368bfccbf46.jpg": "0f2969ee0f0074dda0ce3dbf6a02747f512ae2993cede11094f46429424e81d9",
+    "9b6e0c3483630b060eefba9c.jpg": "4ebc5d94b8dc2550836dc393b138cbc3b160868896ad9861aa41cd3ff412e94c",
+    "9bca839ad58f7297a7a7333d.jpg": "707676041d4f91046a8286e616050bbb7374a833b5970a5948fe4cfec73f9726",
+    "9bdf5201602978511eaa596b.jpg": "9e25d69e57d440aceecfa1dae42b66879dbee8aa7c7c38ca6619ec3b159d013a",
+    "9c27d99720c2912008d54adc.jpg": "b0864670c1533b3ea192c0e9955f67944f0286181e5edc73f5e13a5b9fd4c698",
+    "a7a5978c80812ed1ba3ce5c4.jpg": "9c18f7ec669495be22d517a89a27c340520bdcb789573dcfd9b3346c3bb79de6",
+    "b2955a3d3602d4e570ebd114.jpg": "a8530721a52786fee811433a4210c3120a85c0a3fc85e074941e90f68c7cf4fb",
+    "b5479ea14e809e423323fe52.jpg": "3f598d9956f00a0a96bdc3cb45751d806418afcadd9d34d6aeb32ed4141b118d",
+    "b6e17f8eeb0b8c75942b7885.jpg": "2fd49eb3d1ba9a5ec84eea61c87dd187c06140c10b1bc68e6ff5e451073b7535",
+    "b75c7bef73f4427bf24a9021.jpg": "62d42010ebca9afbfab03596940b9caca776c1d8276e335cb50e78643f828a2d",
+    "b90c287adcb727b6a711a866.jpg": "d5c3d90368d6e0be1b89e265963f1a23fdb20de463e8b8ff996bf7621a4ab9fd",
+    "bb3baef6c4112e807980e588.jpg": "48e6b4b87c76c34573e0966bd7770b963ff39cb44aeabc657c8cbec32b5ab4ac",
+    "bedfb23536e84aa085f2a631.jpg": "0fd6181764f93b61c1f4d8608191a0602dfda251a8386d475a3cf353932b2483",
+    "c91812747c7afce0664f1973.jpg": "97d0c6ae9ca6d8ad8d68059506f3e65c9e0d09f41f2ec57dc36da59ee9fb9289",
+    "cc74100e2239228cee316291.jpg": "5fe473f1ff65cb328d8ee30d6b93c8ec0bea825cefacb2d5bda79f4030cf7eb0",
+    "cff945675f1ee1122b334c25.jpg": "9b1d371ff6f030596114f9a7a7c386a6a56c86f0e7badf3da26d9254ef6bc037",
+    "d0878b5c95f95ed07964e251.jpg": "5174a65215b95bd9b15892aa2c77e6888940ca24f6f9e8505bc4fe342432cb8f",
+    "d0d6fa5bb546a010a399a46e.jpg": "78961ec55e164fe7e67144f59553e65c614ae4a3b545e27fb26a66a1b781835a",
+    "d280343614996b7f4a92eec9.jpg": "c5af65f020f2e280eb29f6d8b6fb04b0d2dd664f99d03433851b60a6fc78bac0",
+    "d5e2d29c08ca095db02925a1.jpg": "7e48c9c1ac9af365dc78b4254208fcc9f82565b98c7293b21b8951aae940c903",
+    "db28be1bc80744ec4d5f718a.jpg": "92b5d6b9cd772ef115273726626687fd45828a18b29cb0e703416bbfc3b4e7d0",
+    "dd3f47b6b652989f53dda0a5.jpg": "120d5c1fb3e880485b0eefd2668de40b262454777aae466983716cd436a6163c",
+    "e23788281260e3592042b22d.jpg": "56bbde250ca109c2ec7e7d4d80b9453da1fa4ed55944c41312596106e77d4df0",
+    "e38b8037f954ada6763c42aa.jpg": "a30d473a4892a48eee401aca7e17dc28c47747cd19448c8e54322d52269c46ea",
+    "e3a6671ffd4c1b490b374a88.jpg": "9030ceaa931c355c7a22671816580bb8cadba38bf22c6565d154b3de448f7673",
+    "e421c752b554eda05680cbae.jpg": "ec2add344ed7591e3f4a3e86c6c97360feab091cfb0481bf97803a66b890dade",
+    "e722f0537b29c4e7dbc601bc.jpg": "9be56b5e8e9d15681f7f165ed035e89c45a790efa22cb500c25d9bf666b44c38",
+    "ecc3a64061980af5956c31d1.jpg": "f2dd3fc4d58cc7bc84744012e1c02f93bc5247ab60126d7c34319371f20c04f1",
+    "fb6dd9b6caeb454a8d04d56e.jpg": "b0ac0f90184e4b23a5641f8a834f81b78d3bf5fae0fbed326bb0df1151c88af4",
+    "fd8ff5b21b53c7fba64b17f7.jpg": "caab0efdac8fa1ca390b61fa8abc040126d1e38a0871b66b9a988ca2e6e50ed7",
+    "fe8dc094454fb895b3a7d300.jpg": "012b866724e70090082747cf2dc65a4da67e051b4a18b320ef751fce934bd9a1"
+  },
+  "imageSize": [
+    640,
+    420
+  ],
+  "poseMetadata": {
+    "0020608bfd5725c8029ae432": {
+      "context": "relaxed jaw",
+      "instruction": "Point diagonally up and toward your left.",
+      "minimumCaptures": 4,
+      "name": "Tongue upper-left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -1.0,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "067b69f88b1b667b9b471b82": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the visible tip at roughly three-quarters of your comfortable wearer-right range for every capture.",
+      "minimumCaptures": 10,
+      "name": "Direction right (75%)",
+      "recommendedCaptures": 12,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "0753bd4c3ca968a7a3a63f3c": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully upward with no intentional left or right component.",
+      "minimumCaptures": 4,
+      "name": "Fully up, centered",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.0,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "07b3c09b7f183a89bf017781": {
+      "context": "facial hair / neutral",
+      "instruction": "Keep the same relaxed jaw and hair position. Show only the centered tip, clearly visible in both panels.",
+      "minimumCaptures": 4,
+      "name": "Facial hair, neutral, tongue tip",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "098fe6d6dcd703ee8978b29c": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip firmly downward and hold it still.",
+      "minimumCaptures": 4,
+      "name": "Tongue down",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "vertical": -0.85,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "09d46b557e19617a3ebdea93": {
+      "context": "matched environment positive",
+      "instruction": "Show only the tongue tip while deliberately keeping the shirt edge barely in view.",
+      "minimumCaptures": 8,
+      "name": "Tongue tip with shirt visible",
+      "recommendedCaptures": 10,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "0d3b06a300d3fe15ecc770f6": {
+      "context": "jaw wide",
+      "instruction": "Open as wide as comfortable without showing your tongue.",
+      "minimumCaptures": 4,
+      "name": "Jaw fully open",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "0ebbb6180e9f9a55565e839d": {
+      "context": "relaxed jaw",
+      "instruction": "Relax your whole lower face; keep the tongue fully inside.",
+      "minimumCaptures": 4,
+      "name": "Neutral, lips closed",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "0f5b4390514c17990e09b460": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the visible tip halfway up and halfway toward your right.",
+      "minimumCaptures": 4,
+      "name": "Tongue upper-right (half diagonal)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.5,
+        "vertical": 0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "132c33b2d01f6bdb9c79071f": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip fully downward and halfway toward your left, visible in both views.",
+      "minimumCaptures": 4,
+      "name": "Tongue fully down, half left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.5,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "15cee9e15d39eac82a861906": {
+      "context": "rounded lips",
+      "instruction": "Make a comfortable rounded mouth while showing a centered tip in both camera views.",
+      "minimumCaptures": 6,
+      "name": "Tongue tip with rounded lips",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "1707f764d110d99a213b6904": {
+      "context": "jaw-motion negatives",
+      "instruction": "Hold a few comfortable jaw openings with lips closed or parted. Keep the tongue behind the teeth.",
+      "minimumCaptures": 4,
+      "name": "Jaw motion, tongue hidden",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "1ed353915e041bd2988bda10": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully downward while moving only halfway toward your right. This is down 100%, right 50%.",
+      "minimumCaptures": 4,
+      "name": "Fully down, half right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.5,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "1f1ee40a47fd867267cac332": {
+      "context": "relaxed jaw",
+      "instruction": "Hold a fixed three-quarter diagonal upper-left pose for every capture.",
+      "minimumCaptures": 8,
+      "name": "Direction upper-left (75%)",
+      "recommendedCaptures": 10,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.75,
+        "vertical": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "20ad3a3f4f9f0a5110e10e64": {
+      "context": "relaxed jaw",
+      "instruction": "Arch the tongue downward and then curl the tip upward.",
+      "minimumCaptures": 4,
+      "name": "Curl tongue upward",
+      "recommendedCaptures": 6,
+      "targets": {
+        "curl_up": 1.0,
+        "extension": 0.75,
+        "visibility": 1.0
+      },
+      "view": "side"
+    },
+    "21741f7d4fc5eefe21a4f168": {
+      "context": "relaxed jaw",
+      "instruction": "Arch the tongue upward and then bend the tip downward.",
+      "minimumCaptures": 4,
+      "name": "Bend tongue downward",
+      "recommendedCaptures": 6,
+      "targets": {
+        "bend_down": 1.0,
+        "extension": 0.75,
+        "visibility": 1.0
+      },
+      "view": "side"
+    },
+    "218e8da61def4e5a0ea49627": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip halfway upward.",
+      "minimumCaptures": 4,
+      "name": "Tongue up (50%)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "vertical": 0.5,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "2201f2b959d76fcc063134b8": {
+      "context": "facial hair / open jaw",
+      "instruction": "Open the jaw comfortably at a few strengths. Keep the tongue behind the teeth while hair and chin remain in view.",
+      "minimumCaptures": 4,
+      "name": "Facial hair, open jaw, tongue hidden",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "227ddb464c5c5a8f3d1f16df": {
+      "context": "relaxed jaw",
+      "instruction": "Point diagonally down and toward your left. Use a comfortable jaw opening.",
+      "minimumCaptures": 4,
+      "name": "Tongue lower-left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.75,
+        "vertical": -0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "237a5e32a638d2cf478baa02": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip far toward your right and halfway upward, visible in both views.",
+      "minimumCaptures": 4,
+      "name": "Tongue far right, half up",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 1.0,
+        "vertical": 0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "23caed0eee6af970b4acbda4": {
+      "context": "facial hair / fit variation",
+      "instruction": "Make only small safe headset-fit changes between stills. Keep the tongue hidden and hair naturally in view.",
+      "minimumCaptures": 4,
+      "name": "Facial hair, fit variation, tongue hidden",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "28763abdc272efd08c484aa6": {
+      "context": "cheek puff",
+      "instruction": "Puff both cheeks while keeping the tongue hidden.",
+      "minimumCaptures": 4,
+      "name": "Cheeks puffed",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "2b2c9ec79ff66d71678b5ac2": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip firmly toward your right and hold it still.",
+      "minimumCaptures": 4,
+      "name": "Tongue right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.85,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "2b78e0178fd5f6d9ecc103f7": {
+      "context": "jaw half open",
+      "instruction": "Open your jaw halfway with the tongue resting inside.",
+      "minimumCaptures": 4,
+      "name": "Jaw half open",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "2e4337da537d484dc8ec6fa5": {
+      "context": "targeted slight-smile negative",
+      "instruction": "Hold the exact small smile that caused false positives. Keep the tongue fully inside; vary smile strength slightly between captures.",
+      "minimumCaptures": 8,
+      "name": "Slight smile, tongue hidden",
+      "recommendedCaptures": 10,
+      "targets": {},
+      "view": "front"
+    },
+    "3188757ac0f91b47e58fc663": {
+      "context": "pose/environment negative",
+      "instruction": "Tuck your chin so clothing approaches the camera view. Vary jaw opening and keep the tongue fully hidden.",
+      "minimumCaptures": 8,
+      "name": "Chin tucked, tongue hidden",
+      "recommendedCaptures": 10,
+      "targets": {},
+      "view": "front"
+    },
+    "32ea06d49eb6722c0280f2be": {
+      "context": "matched smile positive",
+      "instruction": "Hold a small smile with the tongue fully extended.",
+      "minimumCaptures": 8,
+      "name": "Tongue fully out with slight smile",
+      "recommendedCaptures": 10,
+      "targets": {
+        "extension": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "38d8b8e182eb3ce7cb178801": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully upward and as far toward your right as comfortable. Hold the fixed pose before each capture.",
+      "minimumCaptures": 4,
+      "name": "Fully up, far right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 1.0,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "3bf9d744b0de565784b958b9": {
+      "context": "relaxed jaw",
+      "instruction": "Extend straight forward as far as is comfortable.",
+      "minimumCaptures": 6,
+      "name": "Tongue fully out (100%)",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "3fbfef3574ac059f15277868": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully upward and as far toward your left as comfortable. Hold the fixed pose before each capture.",
+      "minimumCaptures": 4,
+      "name": "Fully up, far left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -1.0,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "3fd39423a03359c16dd8aef4": {
+      "context": "targeted smile negative",
+      "instruction": "Smile gently with lips just parted and tongue behind the teeth. Vary the opening slightly.",
+      "minimumCaptures": 8,
+      "name": "Slight smile, lips parted",
+      "recommendedCaptures": 10,
+      "targets": {},
+      "view": "front"
+    },
+    "43cc76d336b7acce5fd809ed": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip fully upward and halfway toward your right, visible in both views.",
+      "minimumCaptures": 4,
+      "name": "Tongue fully up, half right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.5,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "43db7d08e7597bcac2dd6f97": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully upward while moving only halfway toward your left. This is up 100%, left 50%.",
+      "minimumCaptures": 4,
+      "name": "Fully up, half left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.5,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "48e6935ed7e9e930ee12236c": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the visible tip at roughly three-quarters of your comfortable upward range for every capture.",
+      "minimumCaptures": 10,
+      "name": "Direction up (75%)",
+      "recommendedCaptures": 12,
+      "targets": {
+        "extension": 0.75,
+        "vertical": 0.75,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "49b67651e8f48047a6f1ac95": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip halfway toward your left.",
+      "minimumCaptures": 4,
+      "name": "Tongue left (50%)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "4bdd3067f0b762d87a749be0": {
+      "context": "relaxed jaw",
+      "instruction": "Point diagonally down and toward your right. Use a comfortable jaw opening.",
+      "minimumCaptures": 4,
+      "name": "Tongue lower-right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.75,
+        "vertical": -0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "4cea83deb46cd15a8ca6bf7e": {
+      "context": "relaxed jaw",
+      "instruction": "Hold a fixed three-quarter diagonal upper-right pose for every capture.",
+      "minimumCaptures": 8,
+      "name": "Direction upper-right (75%)",
+      "recommendedCaptures": 10,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.75,
+        "vertical": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "4ecd96e1ccb4c773e5382104": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip far toward your right and halfway downward, visible in both views.",
+      "minimumCaptures": 4,
+      "name": "Tongue far right, half down",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 1.0,
+        "vertical": -0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "4f1b93bcd91bc7caf651fe91": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip as far toward your left as comfortable.",
+      "minimumCaptures": 4,
+      "name": "Tongue left (100%)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "5334c707193aa56f60db81b6": {
+      "context": "ordinary mouth negatives",
+      "instruction": "Capture relaxed, slightly parted, and small-smile poses. Keep the tongue fully hidden in every still.",
+      "minimumCaptures": 4,
+      "name": "Neutral and natural mouth",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "55c7040e34074a7a18db856f": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip far toward your left and halfway upward, visible in both views.",
+      "minimumCaptures": 4,
+      "name": "Tongue far left, half up",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -1.0,
+        "vertical": 0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "5672a180252391d064821e2f": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip halfway up and halfway toward your left; keep the tongue visible in both panels.",
+      "minimumCaptures": 4,
+      "name": "Mid diagonal upper-left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.5,
+        "vertical": 0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "58ac9b19c87a9621b46c0f47": {
+      "context": "facial hair / smile",
+      "instruction": "Smile slightly and vary the lip opening. Keep the tongue fully inside despite any moustache or beard shadow.",
+      "minimumCaptures": 4,
+      "name": "Facial hair, smile, tongue hidden",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "5b8d5bb9e6e8a5b3ba228ee4": {
+      "context": "relaxed jaw",
+      "instruction": "Point diagonally up and toward your right. Use a comfortable jaw opening.",
+      "minimumCaptures": 4,
+      "name": "Tongue upper-right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.75,
+        "vertical": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "5c739aed60b2a15ae6cd8b7c": {
+      "context": "environment hard negative",
+      "instruction": "Keep a neutral mouth and deliberately reproduce the shirt edge entering the bottom of either camera. Vary how much is visible.",
+      "minimumCaptures": 10,
+      "name": "Shirt edge barely visible",
+      "recommendedCaptures": 12,
+      "targets": {},
+      "view": "front"
+    },
+    "60fc23368d761e66ac927211": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the visible tip at roughly three-quarters of your comfortable downward range for every capture.",
+      "minimumCaptures": 10,
+      "name": "Direction down (75%)",
+      "recommendedCaptures": 12,
+      "targets": {
+        "extension": 0.75,
+        "vertical": -0.75,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "65f66ea1530c06fa75c687d9": {
+      "context": "matched environment positive",
+      "instruction": "Keep the same shirt or collar edge barely visible while extending the tongue straight forward.",
+      "minimumCaptures": 4,
+      "name": "Clothing edge, tongue visible",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "692ae9d3f362000570021097": {
+      "context": "smile + teeth",
+      "instruction": "Show your teeth in a broad smile; tongue stays behind them.",
+      "minimumCaptures": 4,
+      "name": "Smile, teeth visible",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "694153bf5eafb06dc4584576": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip as far toward your right as comfortable.",
+      "minimumCaptures": 4,
+      "name": "Tongue right (100%)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "6afcb34c90beede199facc69": {
+      "context": "smile + teeth",
+      "instruction": "Show only a clearly visible centered tip while smiling with teeth visible.",
+      "minimumCaptures": 6,
+      "name": "Tongue tip with smile and teeth",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "71f06ae4c8be2d6abcf72318": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip far toward your left and halfway downward, visible in both views.",
+      "minimumCaptures": 4,
+      "name": "Tongue far left, half down",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -1.0,
+        "vertical": -0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "7a3a09395e19dbec1a53edaf": {
+      "context": "environment + jaw negative",
+      "instruction": "Let the shirt edge enter view while opening the jaw to several comfortable amounts. Tongue stays hidden.",
+      "minimumCaptures": 6,
+      "name": "Shirt edge plus open jaw",
+      "recommendedCaptures": 8,
+      "targets": {},
+      "view": "front"
+    },
+    "7b4d782be43e281b383ad0bd": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully upward while moving only halfway toward your right. This is up 100%, right 50%.",
+      "minimumCaptures": 4,
+      "name": "Fully up, half right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.5,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "7d0d17c4c5ec8fb57662a5d9": {
+      "context": "fit-shift negative",
+      "instruction": "Move the headset slightly lower than normal; sample neutral, parted, and slight-smile mouths with tongue hidden.",
+      "minimumCaptures": 6,
+      "name": "Headset shifted downward",
+      "recommendedCaptures": 8,
+      "targets": {},
+      "view": "front"
+    },
+    "7f6ba73522d9a769dee50969": {
+      "context": "matched fit-shift positive",
+      "instruction": "Extend straight forward while repeating small up/down/left/right headset-fit shifts between captures.",
+      "minimumCaptures": 10,
+      "name": "Tongue out, shifted headset",
+      "recommendedCaptures": 12,
+      "targets": {
+        "extension": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "827615bc6a033ca05a4f69a2": {
+      "context": "relaxed jaw",
+      "instruction": "Hold a fixed three-quarter diagonal lower-left pose for every capture.",
+      "minimumCaptures": 8,
+      "name": "Direction lower-left (75%)",
+      "recommendedCaptures": 10,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.75,
+        "vertical": -0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "83c7a7fd86687efb0bb47c10": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the visible tip at roughly three-quarters of your comfortable wearer-left range for every capture.",
+      "minimumCaptures": 10,
+      "name": "Direction left (75%)",
+      "recommendedCaptures": 12,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "84bee59d0b73b7f648626654": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip halfway down and halfway toward your left; keep the tongue visible in both panels.",
+      "minimumCaptures": 4,
+      "name": "Mid diagonal lower-left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.5,
+        "vertical": -0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "851c6747a517f57368feff54": {
+      "context": "jaw half open",
+      "instruction": "Keep the jaw halfway open and show only a clearly visible centered tip.",
+      "minimumCaptures": 6,
+      "name": "Tongue tip with jaw half open",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "85bc5fa8d374ed282cfea656": {
+      "context": "relaxed jaw",
+      "instruction": "Point diagonally down and toward your left.",
+      "minimumCaptures": 4,
+      "name": "Tongue lower-left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -1.0,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "85bd2004504187bbc89b76fa": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip halfway toward your right.",
+      "minimumCaptures": 4,
+      "name": "Tongue right (50%)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "87a518e09da007ad8e2c87af": {
+      "context": "asymmetric mouth",
+      "instruction": "Pull your mouth toward your right; tongue hidden.",
+      "minimumCaptures": 4,
+      "name": "Mouth right",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "88a8a34200eb765daeb35366": {
+      "context": "smile",
+      "instruction": "Smile broadly while holding the tongue fully extended.",
+      "minimumCaptures": 6,
+      "name": "Tongue out while smiling",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "89e624a4582e41af2abdd451": {
+      "context": "fit variation",
+      "instruction": "Repeat small comfortable fit adjustments with the tongue centered and clearly visible in both views.",
+      "minimumCaptures": 4,
+      "name": "Small headset-fit change, tongue visible",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "8aafca6eef221e8b5184afa6": {
+      "context": "open-mouth negatives",
+      "instruction": "Open your mouth comfortably and show teeth if desired, but keep the tongue fully inside.",
+      "minimumCaptures": 4,
+      "name": "Open mouth, tongue hidden",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "8d2e627788401a5adda44c3e": {
+      "context": "neutral-axis anchor",
+      "instruction": "Show only the centered tip with no intentional up/down or left/right component.",
+      "minimumCaptures": 4,
+      "name": "Straight tongue, 25%",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "8e3c2cabee9d1d33eb38e2ae": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip halfway downward.",
+      "minimumCaptures": 4,
+      "name": "Tongue down (50%)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "vertical": -0.5,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "8e4d5d8e7eaea7bcc00e0625": {
+      "context": "matched smile positive",
+      "instruction": "Keep a small smile while showing only the tongue tip. Hold each pose before pressing Space.",
+      "minimumCaptures": 4,
+      "name": "Tongue tip with smile",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "8eb9f7a375b9bd0b364d8c3c": {
+      "context": "lips slightly parted",
+      "instruction": "Part your lips slightly while the tongue stays behind the teeth.",
+      "minimumCaptures": 4,
+      "name": "Neutral, lips parted",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "90e1c51fb015ff80ba6276dd": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully downward with no intentional left or right component.",
+      "minimumCaptures": 4,
+      "name": "Fully down, centered",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.0,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "919ce33ed55885ec91c177f6": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the visible tip halfway down and halfway toward your left.",
+      "minimumCaptures": 4,
+      "name": "Tongue lower-left (half diagonal)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.5,
+        "vertical": -0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "9494d3e39e40ef36782dc592": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip fully downward and halfway toward your right, visible in both views.",
+      "minimumCaptures": 4,
+      "name": "Tongue fully down, half right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.5,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "96108056a820af6608791325": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully downward while moving only halfway toward your left. This is down 100%, left 50%.",
+      "minimumCaptures": 4,
+      "name": "Fully down, half left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.5,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "961cfb1869c3dc1c5105a29e": {
+      "context": "relaxed jaw",
+      "instruction": "Hold a fixed three-quarter diagonal lower-right pose for every capture.",
+      "minimumCaptures": 8,
+      "name": "Direction lower-right (75%)",
+      "recommendedCaptures": 10,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.75,
+        "vertical": -0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "9c928be7a3d8539d51029fa6": {
+      "context": "fit-shift negative",
+      "instruction": "Shift the headset a little left and right between captures. Keep the tongue hidden and include a few small smiles.",
+      "minimumCaptures": 8,
+      "name": "Headset shifted left/right",
+      "recommendedCaptures": 10,
+      "targets": {},
+      "view": "front"
+    },
+    "9ccd6cb97b852f34155818a7": {
+      "context": "speech / open jaw",
+      "instruction": "Hold an AH mouth shape; tongue stays inside.",
+      "minimumCaptures": 4,
+      "name": "Speech: AH",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "9dcd3595b238afcd5343c4c8": {
+      "context": "pucker",
+      "instruction": "Pucker your lips firmly; tongue stays inside.",
+      "minimumCaptures": 4,
+      "name": "Pucker",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "9f42baa0f617c0c72f9042b5": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip halfway up and halfway toward your right; keep the tongue visible in both panels.",
+      "minimumCaptures": 4,
+      "name": "Mid diagonal upper-right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.5,
+        "vertical": 0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "a0e62f95275f76eb00b52779": {
+      "context": "neutral-axis anchor",
+      "instruction": "Extend halfway straight ahead with the tip centered vertically and horizontally.",
+      "minimumCaptures": 4,
+      "name": "Straight tongue, 50%",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "a18cb6a6e18f90441a5a1e00": {
+      "context": "environment + smile negative",
+      "instruction": "Keep the tongue hidden while combining the troublesome shirt edge with a small smile.",
+      "minimumCaptures": 8,
+      "name": "Shirt edge plus slight smile",
+      "recommendedCaptures": 10,
+      "targets": {},
+      "view": "front"
+    },
+    "afe62af618c81523b7049e9b": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the visible tip halfway up and halfway toward your left.",
+      "minimumCaptures": 4,
+      "name": "Tongue upper-left (half diagonal)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.5,
+        "vertical": 0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "b02fdc29e948bbb67c7a8f85": {
+      "context": "relaxed jaw",
+      "instruction": "Point diagonally down and toward your right.",
+      "minimumCaptures": 4,
+      "name": "Tongue lower-right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 1.0,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "b3590a2672ba7253b89e62a8": {
+      "context": "asymmetric mouth",
+      "instruction": "Pull your mouth toward your left; tongue hidden.",
+      "minimumCaptures": 4,
+      "name": "Mouth left",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "b519cc6684fd4ef38cfd63e2": {
+      "context": "jaw wide",
+      "instruction": "Open wide and hold the tongue fully extended.",
+      "minimumCaptures": 6,
+      "name": "Tongue out, jaw wide",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "b61b0e0397d2ab45648aaad2": {
+      "context": "facial hair / smile",
+      "instruction": "Use the same slight smile and lip opening while showing the centered tongue tip in both panels.",
+      "minimumCaptures": 4,
+      "name": "Facial hair, smile, tongue tip",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "ba424106a33bf10915fbb040": {
+      "context": "relaxed jaw",
+      "instruction": "Point diagonally up and toward your left. Use a comfortable jaw opening.",
+      "minimumCaptures": 4,
+      "name": "Tongue upper-left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.75,
+        "vertical": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "baea2026ca7d3a1f50b34391": {
+      "context": "cheek suck",
+      "instruction": "Suck both cheeks inward while keeping the tongue hidden.",
+      "minimumCaptures": 4,
+      "name": "Cheeks sucked",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "bf721cf4e94558725203e30a": {
+      "context": "matched environment positive",
+      "instruction": "Keep the shirt edge in view while holding the tongue straight forward at roughly 75% extension.",
+      "minimumCaptures": 10,
+      "name": "Tongue out with shirt visible",
+      "recommendedCaptures": 12,
+      "targets": {
+        "extension": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "bfa67627331abd5a8646d5cf": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the visible tip halfway down and halfway toward your right.",
+      "minimumCaptures": 4,
+      "name": "Tongue lower-right (half diagonal)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.5,
+        "vertical": -0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "c0217537932a53144f10233e": {
+      "context": "relaxed jaw",
+      "instruction": "Show only the very tip. Hold completely still for each capture.",
+      "minimumCaptures": 6,
+      "name": "Tongue tip visible (25%)",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "c0fdfdf21f792dba0ca6847a": {
+      "context": "matched smile positive",
+      "instruction": "Show only the tongue tip while holding a small smile. Include small natural fit variations.",
+      "minimumCaptures": 8,
+      "name": "Tongue tip with slight smile",
+      "recommendedCaptures": 10,
+      "targets": {
+        "extension": 0.25,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "c23a5048ae45ecacc6906b75": {
+      "context": "variable smile negative",
+      "instruction": "Capture several different points between neutral and a broad smile. The tongue must remain hidden for every still.",
+      "minimumCaptures": 8,
+      "name": "Smile transition, tongue hidden",
+      "recommendedCaptures": 10,
+      "targets": {},
+      "view": "front"
+    },
+    "c66fb6a54c3dfdb5e7750c37": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip as far downward as comfortable.",
+      "minimumCaptures": 4,
+      "name": "Tongue down (100%)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "c9e37d4b5e44fb6a46c9f7ec": {
+      "context": "fit-shift negative",
+      "instruction": "Move the headset slightly higher than normal; sample neutral, parted, and slight-smile mouths with tongue hidden.",
+      "minimumCaptures": 6,
+      "name": "Headset shifted upward",
+      "recommendedCaptures": 8,
+      "targets": {},
+      "view": "front"
+    },
+    "cad4588efcc2e71cd2782755": {
+      "context": "environment hard negative",
+      "instruction": "Let a shirt or collar edge barely enter the bottom of the views. Keep the tongue fully hidden.",
+      "minimumCaptures": 4,
+      "name": "Clothing edge, tongue hidden",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "cba7fac885c4c736e6eca75a": {
+      "context": "teeth visible",
+      "instruction": "Expose the lower teeth by pulling the lower lip down; tongue hidden.",
+      "minimumCaptures": 4,
+      "name": "Teeth / lower lip down",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "cc1aeafc10f023f598b7cb54": {
+      "context": "facial hair / fit variation",
+      "instruction": "Repeat those small headset-fit changes with the tongue centered and visible in both panels. If hair hides the tip, adjust fit safely and retake the still.",
+      "minimumCaptures": 4,
+      "name": "Facial hair, fit variation, tongue out",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "ccf64ee004dd1e99f5659f3b": {
+      "context": "speech / teeth",
+      "instruction": "Hold an EE mouth shape; tongue stays inside.",
+      "minimumCaptures": 4,
+      "name": "Speech: EE",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "cfa4481575257d012a734921": {
+      "context": "facial hair / neutral",
+      "instruction": "Relax your mouth with facial hair in its normal position. Keep the tongue behind the teeth; vary the lips slightly.",
+      "minimumCaptures": 4,
+      "name": "Facial hair, neutral, tongue hidden",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "d5a4ad5cd6dae2f99b2f0b92": {
+      "context": "closed lips",
+      "instruction": "Gently close your lips around a fully extended tongue.",
+      "minimumCaptures": 6,
+      "name": "Tongue out, lips closed around it",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "d763a9aa79ccb845acb0c2a1": {
+      "context": "neutral-axis anchor",
+      "instruction": "Extend straight ahead as far as is comfortable while keeping the tip centered.",
+      "minimumCaptures": 4,
+      "name": "Straight tongue, 100%",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "da811ddf043734f1d3908b14": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip firmly upward and hold it still.",
+      "minimumCaptures": 4,
+      "name": "Tongue up",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "vertical": 0.85,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "dce8dfd60a26a680dab9da48": {
+      "context": "closed-mouth smile",
+      "instruction": "Hold a broad closed-mouth smile; tongue fully hidden.",
+      "minimumCaptures": 4,
+      "name": "Smile, lips closed",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "deee4bad731cfadeb273af55": {
+      "context": "smile and teeth hard negatives",
+      "instruction": "Smile naturally, then show your teeth in some captures while keeping the tongue fully hidden.",
+      "minimumCaptures": 4,
+      "name": "Smile and teeth, tongue hidden",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "e3fdc6e0f21bbad45d470e4d": {
+      "context": "mixed expression negative",
+      "instruction": "Capture varied EE, AH, OH, pucker, and lip-press shapes. Tongue remains hidden in every still.",
+      "minimumCaptures": 10,
+      "name": "Speech and lip motion",
+      "recommendedCaptures": 12,
+      "targets": {},
+      "view": "front"
+    },
+    "e5d5ae379082e20c331f6744": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip firmly toward your left and hold it still.",
+      "minimumCaptures": 4,
+      "name": "Tongue left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.85,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "e693464a0dccecd01a50764d": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully downward and as far toward your left as comfortable. Hold the fixed pose before each capture.",
+      "minimumCaptures": 4,
+      "name": "Fully down, far left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -1.0,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "e79c4a5ade1c99619633b62f": {
+      "context": "speech / rounded lips",
+      "instruction": "Hold an OH mouth shape; tongue stays inside.",
+      "minimumCaptures": 4,
+      "name": "Speech: OH",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "e97c4964aea707fc5b73ad66": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip halfway down and halfway toward your right; keep the tongue visible in both panels.",
+      "minimumCaptures": 4,
+      "name": "Mid diagonal lower-right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 0.5,
+        "vertical": -0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "e9db9fbe37092de3d6897aa4": {
+      "context": "relaxed jaw",
+      "instruction": "Point diagonally up and toward your right.",
+      "minimumCaptures": 4,
+      "name": "Tongue upper-right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 1.0,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "ed775385c9ed29c217f1e0bc": {
+      "context": "relaxed jaw",
+      "instruction": "Point the visible tip as far upward as comfortable.",
+      "minimumCaptures": 4,
+      "name": "Tongue up (100%)",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "three-quarter"
+    },
+    "ed9687ec320570d6e5a219fd": {
+      "context": "rounded lips",
+      "instruction": "Make a large rounded O shape; tongue remains hidden.",
+      "minimumCaptures": 4,
+      "name": "Funnel / O",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "ef598c3daad062677787ab61": {
+      "context": "teeth visible",
+      "instruction": "Show your teeth while holding the tongue fully extended.",
+      "minimumCaptures": 6,
+      "name": "Tongue out, teeth visible",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "f56fd7189b175f9904a16267": {
+      "context": "relaxed jaw",
+      "instruction": "Extend straight forward to about half of your comfortable maximum.",
+      "minimumCaptures": 6,
+      "name": "Tongue halfway out (50%)",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 0.5,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "f5a84f737ed139bcdb4a314c": {
+      "context": "relaxed jaw",
+      "instruction": "Point fully downward and as far toward your right as comfortable. Hold the fixed pose before each capture.",
+      "minimumCaptures": 4,
+      "name": "Fully down, far right",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": 1.0,
+        "vertical": -1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "f60234c8f26fc8a0fa51b871": {
+      "context": "relaxed jaw",
+      "instruction": "Hold the tip fully upward and halfway toward your left, visible in both views.",
+      "minimumCaptures": 4,
+      "name": "Tongue fully up, half left",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "horizontal": -0.5,
+        "vertical": 1.0,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "fc2f711819a934ddd8f730de": {
+      "context": "lip press",
+      "instruction": "Press both lips together firmly; tongue stays inside.",
+      "minimumCaptures": 4,
+      "name": "Pressed lips",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    },
+    "fe4fa5e58c24d9f1da3a6107": {
+      "context": "relaxed jaw",
+      "instruction": "Extend straight forward to about three quarters of maximum.",
+      "minimumCaptures": 6,
+      "name": "Tongue mostly out (75%)",
+      "recommendedCaptures": 8,
+      "targets": {
+        "extension": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "fef2465aa2f89621ca8e9561": {
+      "context": "facial hair / open jaw",
+      "instruction": "Use the same comfortable jaw opening and extend the tongue straight forward, visible in both panels.",
+      "minimumCaptures": 4,
+      "name": "Facial hair, open jaw, tongue out",
+      "recommendedCaptures": 6,
+      "targets": {
+        "extension": 0.75,
+        "visibility": 1.0
+      },
+      "view": "front"
+    },
+    "ff2f39a80c37adc942b74eb5": {
+      "context": "fit variation",
+      "instruction": "Make a small comfortable headset-fit adjustment between stills; keep the tongue hidden.",
+      "minimumCaptures": 4,
+      "name": "Small headset-fit change, tongue hidden",
+      "recommendedCaptures": 6,
+      "targets": {},
+      "view": "front"
+    }
+  },
+  "poses": {
+    "0020608bfd5725c8029ae432": "53eb158fb8807e9379b26097.jpg",
+    "067b69f88b1b667b9b471b82": "2cdd638e676fe4229b354c97.jpg",
+    "0753bd4c3ca968a7a3a63f3c": "fe8dc094454fb895b3a7d300.jpg",
+    "07b3c09b7f183a89bf017781": "924a29991c78c434ae80d5a4.jpg",
+    "098fe6d6dcd703ee8978b29c": "76a617d9ebb458ae08fcb0c9.jpg",
+    "09d46b557e19617a3ebdea93": "924a29991c78c434ae80d5a4.jpg",
+    "0d3b06a300d3fe15ecc770f6": "0c890843cb7dc8d5f49f292c.jpg",
+    "0ebbb6180e9f9a55565e839d": "d5e2d29c08ca095db02925a1.jpg",
+    "0f5b4390514c17990e09b460": "950047f3e8dbbe4b184f189d.jpg",
+    "132c33b2d01f6bdb9c79071f": "e23788281260e3592042b22d.jpg",
+    "15cee9e15d39eac82a861906": "36dd178e8e6d3e49b3db474f.jpg",
+    "1707f764d110d99a213b6904": "36cc6a2605a860eb44b5e910.jpg",
+    "1ed353915e041bd2988bda10": "52a93da6c7e85d5d1f849647.jpg",
+    "1f1ee40a47fd867267cac332": "1f37c6370f59509f92a504f6.jpg",
+    "20ad3a3f4f9f0a5110e10e64": "cff945675f1ee1122b334c25.jpg",
+    "21741f7d4fc5eefe21a4f168": "19ac67f9c501074d22343036.jpg",
+    "218e8da61def4e5a0ea49627": "fd8ff5b21b53c7fba64b17f7.jpg",
+    "2201f2b959d76fcc063134b8": "d280343614996b7f4a92eec9.jpg",
+    "227ddb464c5c5a8f3d1f16df": "fb6dd9b6caeb454a8d04d56e.jpg",
+    "237a5e32a638d2cf478baa02": "b2955a3d3602d4e570ebd114.jpg",
+    "23caed0eee6af970b4acbda4": "e421c752b554eda05680cbae.jpg",
+    "28763abdc272efd08c484aa6": "ecc3a64061980af5956c31d1.jpg",
+    "2b2c9ec79ff66d71678b5ac2": "417490ca06ebea873c5a04a3.jpg",
+    "2b78e0178fd5f6d9ecc103f7": "7efc1b26c3bc040c11e6a500.jpg",
+    "2e4337da537d484dc8ec6fa5": "166d6e1b80bbfe3eccb89ae8.jpg",
+    "3188757ac0f91b47e58fc663": "e421c752b554eda05680cbae.jpg",
+    "32ea06d49eb6722c0280f2be": "db28be1bc80744ec4d5f718a.jpg",
+    "38d8b8e182eb3ce7cb178801": "1e871094ed46584be64a5a39.jpg",
+    "3bf9d744b0de565784b958b9": "d0878b5c95f95ed07964e251.jpg",
+    "3fbfef3574ac059f15277868": "53eb158fb8807e9379b26097.jpg",
+    "3fd39423a03359c16dd8aef4": "9c27d99720c2912008d54adc.jpg",
+    "43cc76d336b7acce5fd809ed": "dd3f47b6b652989f53dda0a5.jpg",
+    "43db7d08e7597bcac2dd6f97": "a7a5978c80812ed1ba3ce5c4.jpg",
+    "48e6935ed7e9e930ee12236c": "b90c287adcb727b6a711a866.jpg",
+    "49b67651e8f48047a6f1ac95": "17246f975dd6c8cb85d8808c.jpg",
+    "4bdd3067f0b762d87a749be0": "b5479ea14e809e423323fe52.jpg",
+    "4cea83deb46cd15a8ca6bf7e": "1b148e579d85d4f03d5bba87.jpg",
+    "4ecd96e1ccb4c773e5382104": "0c614e93c759d73b6799f473.jpg",
+    "4f1b93bcd91bc7caf651fe91": "e722f0537b29c4e7dbc601bc.jpg",
+    "5334c707193aa56f60db81b6": "e421c752b554eda05680cbae.jpg",
+    "55c7040e34074a7a18db856f": "73120963180398ee18569f41.jpg",
+    "5672a180252391d064821e2f": "9b6e0c3483630b060eefba9c.jpg",
+    "58ac9b19c87a9621b46c0f47": "580aeae58dce0bb298ac5c66.jpg",
+    "5b8d5bb9e6e8a5b3ba228ee4": "1b148e579d85d4f03d5bba87.jpg",
+    "5c739aed60b2a15ae6cd8b7c": "e421c752b554eda05680cbae.jpg",
+    "60fc23368d761e66ac927211": "7bf69c482584806e810affce.jpg",
+    "65f66ea1530c06fa75c687d9": "70a30b43ddb66c63c03d1075.jpg",
+    "692ae9d3f362000570021097": "b6e17f8eeb0b8c75942b7885.jpg",
+    "694153bf5eafb06dc4584576": "03eb7df1e4d03a5f9400001b.jpg",
+    "6afcb34c90beede199facc69": "9bca839ad58f7297a7a7333d.jpg",
+    "71f06ae4c8be2d6abcf72318": "223b199ed01a6fa970dbf1a9.jpg",
+    "7a3a09395e19dbec1a53edaf": "d280343614996b7f4a92eec9.jpg",
+    "7b4d782be43e281b383ad0bd": "dd3f47b6b652989f53dda0a5.jpg",
+    "7d0d17c4c5ec8fb57662a5d9": "e421c752b554eda05680cbae.jpg",
+    "7f6ba73522d9a769dee50969": "70a30b43ddb66c63c03d1075.jpg",
+    "827615bc6a033ca05a4f69a2": "fb6dd9b6caeb454a8d04d56e.jpg",
+    "83c7a7fd86687efb0bb47c10": "e38b8037f954ada6763c42aa.jpg",
+    "84bee59d0b73b7f648626654": "bedfb23536e84aa085f2a631.jpg",
+    "851c6747a517f57368feff54": "8a2a1f244d7b4d866914f351.jpg",
+    "85bc5fa8d374ed282cfea656": "bb3baef6c4112e807980e588.jpg",
+    "85bd2004504187bbc89b76fa": "94a4778fde02944e4d246fa1.jpg",
+    "87a518e09da007ad8e2c87af": "6dbf5dbf50d61b7def0878c9.jpg",
+    "88a8a34200eb765daeb35366": "1081cf96ab2ef93f9edfb79d.jpg",
+    "89e624a4582e41af2abdd451": "70a30b43ddb66c63c03d1075.jpg",
+    "8aafca6eef221e8b5184afa6": "d280343614996b7f4a92eec9.jpg",
+    "8d2e627788401a5adda44c3e": "924a29991c78c434ae80d5a4.jpg",
+    "8e3c2cabee9d1d33eb38e2ae": "97767a953e1b9368bfccbf46.jpg",
+    "8e4d5d8e7eaea7bcc00e0625": "9bca839ad58f7297a7a7333d.jpg",
+    "8eb9f7a375b9bd0b364d8c3c": "36cc6a2605a860eb44b5e910.jpg",
+    "90e1c51fb015ff80ba6276dd": "d0d6fa5bb546a010a399a46e.jpg",
+    "919ce33ed55885ec91c177f6": "bedfb23536e84aa085f2a631.jpg",
+    "9494d3e39e40ef36782dc592": "52a93da6c7e85d5d1f849647.jpg",
+    "96108056a820af6608791325": "e23788281260e3592042b22d.jpg",
+    "961cfb1869c3dc1c5105a29e": "b5479ea14e809e423323fe52.jpg",
+    "9c928be7a3d8539d51029fa6": "e421c752b554eda05680cbae.jpg",
+    "9ccd6cb97b852f34155818a7": "0c890843cb7dc8d5f49f292c.jpg",
+    "9dcd3595b238afcd5343c4c8": "7cfc6951f1dde4cdd23b5a60.jpg",
+    "9f42baa0f617c0c72f9042b5": "950047f3e8dbbe4b184f189d.jpg",
+    "a0e62f95275f76eb00b52779": "72bab49703d05d01f3953abb.jpg",
+    "a18cb6a6e18f90441a5a1e00": "166d6e1b80bbfe3eccb89ae8.jpg",
+    "afe62af618c81523b7049e9b": "9b6e0c3483630b060eefba9c.jpg",
+    "b02fdc29e948bbb67c7a8f85": "5a9a1b7c2bfc6850e161d25d.jpg",
+    "b3590a2672ba7253b89e62a8": "6bcabc70ac9e7e6943898cbd.jpg",
+    "b519cc6684fd4ef38cfd63e2": "b75c7bef73f4427bf24a9021.jpg",
+    "b61b0e0397d2ab45648aaad2": "9bca839ad58f7297a7a7333d.jpg",
+    "ba424106a33bf10915fbb040": "1f37c6370f59509f92a504f6.jpg",
+    "baea2026ca7d3a1f50b34391": "9bdf5201602978511eaa596b.jpg",
+    "bf721cf4e94558725203e30a": "70a30b43ddb66c63c03d1075.jpg",
+    "bfa67627331abd5a8646d5cf": "089f448985ffe70097a2c574.jpg",
+    "c0217537932a53144f10233e": "924a29991c78c434ae80d5a4.jpg",
+    "c0fdfdf21f792dba0ca6847a": "cc74100e2239228cee316291.jpg",
+    "c23a5048ae45ecacc6906b75": "580aeae58dce0bb298ac5c66.jpg",
+    "c66fb6a54c3dfdb5e7750c37": "d0d6fa5bb546a010a399a46e.jpg",
+    "c9e37d4b5e44fb6a46c9f7ec": "e421c752b554eda05680cbae.jpg",
+    "cad4588efcc2e71cd2782755": "e421c752b554eda05680cbae.jpg",
+    "cba7fac885c4c736e6eca75a": "9188a1abcf7a8891e0e37bc9.jpg",
+    "cc1aeafc10f023f598b7cb54": "70a30b43ddb66c63c03d1075.jpg",
+    "ccf64ee004dd1e99f5659f3b": "b6e17f8eeb0b8c75942b7885.jpg",
+    "cfa4481575257d012a734921": "e421c752b554eda05680cbae.jpg",
+    "d5a4ad5cd6dae2f99b2f0b92": "e3a6671ffd4c1b490b374a88.jpg",
+    "d763a9aa79ccb845acb0c2a1": "d0878b5c95f95ed07964e251.jpg",
+    "da811ddf043734f1d3908b14": "c91812747c7afce0664f1973.jpg",
+    "dce8dfd60a26a680dab9da48": "2dd7135a97c1d45fbb8c620b.jpg",
+    "deee4bad731cfadeb273af55": "b6e17f8eeb0b8c75942b7885.jpg",
+    "e3fdc6e0f21bbad45d470e4d": "e421c752b554eda05680cbae.jpg",
+    "e5d5ae379082e20c331f6744": "79d2e124e5f82126a98c7c04.jpg",
+    "e693464a0dccecd01a50764d": "bb3baef6c4112e807980e588.jpg",
+    "e79c4a5ade1c99619633b62f": "1ab28ad04c2a3dbb3ca6743a.jpg",
+    "e97c4964aea707fc5b73ad66": "089f448985ffe70097a2c574.jpg",
+    "e9db9fbe37092de3d6897aa4": "1e871094ed46584be64a5a39.jpg",
+    "ed775385c9ed29c217f1e0bc": "fe8dc094454fb895b3a7d300.jpg",
+    "ed9687ec320570d6e5a219fd": "1ab28ad04c2a3dbb3ca6743a.jpg",
+    "ef598c3daad062677787ab61": "0ed7a0f5cec35f8fd4b1f418.jpg",
+    "f56fd7189b175f9904a16267": "72bab49703d05d01f3953abb.jpg",
+    "f5a84f737ed139bcdb4a314c": "5a9a1b7c2bfc6850e161d25d.jpg",
+    "f60234c8f26fc8a0fa51b871": "a7a5978c80812ed1ba3ce5c4.jpg",
+    "fc2f711819a934ddd8f730de": "07b0cb09dccd9ce58fdb0a9d.jpg",
+    "fe4fa5e58c24d9f1da3a6107": "70a30b43ddb66c63c03d1075.jpg",
+    "fef2465aa2f89621ca8e9561": "2d20280dceacb7db3d7dae7b.jpg",
+    "ff2f39a80c37adc942b74eb5": "e421c752b554eda05680cbae.jpg"
+  },
+  "provenance": "MakeHuman CC0 core base, tongue01 and teeth_base geometry; original shader materials, swept tongue and pose deformation. No face captures or third-party textures. External authoring rig is not bundled.",
+  "schemaVersion": 1,
+  "semantics": "Representative pose-intent examples; not anatomical measurements or calibrated headset images.",
+  "sourceAttribution": "MakeHuman Community; Data Collection AB, Joel Palmius and Jonas Hauquier. Core assets released as CC0 in September 2020.",
+  "sourceLicence": "CC0-1.0 (MakeHuman core geometry)",
+  "sourceRigSha256": "0c2686de3f16f57ff0c2102a378f12863676dd2f1b4d42d05355ada78173d2c0",
+  "sourceUrl": "https://static.makehumancommunity.org/about/license.html",
+  "viewConvention": "The front view mirrors the wearer. Side and three-quarter views illustrate bends and vertical movement with no sideways reach."
+}
