@@ -303,6 +303,138 @@ internal static class SetupNavigationTests
         Console.WriteLine("PASS setup button dispatch: PC runtime, Activity navigation, and four Wi-Fi actions with isolated commands.");
     }
 
+    private static void CheckFiltersWorkspace()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "qpro-filters-layout-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var preferences = PreferenceFingerprint(root);
+        using var form = new HubForm(root, rememberLaunch: false, previewOnly: true)
+        {
+            StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000),
+            ShowInTaskbar = false, MinimumSize = Size.Empty, Size = new Size(1280, 900),
+        };
+        form.ApplyPreviewScenario("ready", "VirtualDesktop");
+        form.Show(); Pump(form);
+        var filtersTab = NamedButton(form, "Filters");
+        var facialTab = NamedButton(form, "Facial tracking");
+        var openFilters = NamedButton(form, "Open filters");
+        var slider = Field<DarkSlider>(form, "_eyeSmoothing");
+        var brows = Field<CheckBox>(form, "_eyebrowBoost");
+        var sensitivity = Field<ComboBox>(form, "_eyebrowSensitivity");
+        var filtersPage = PageOf(slider);
+        var facialPage = PageOf(brows);
+        Check(filtersPage.AccessibleName == "Filters" && facialPage.AccessibleName == "Facial tracking" &&
+            PageOf(sensitivity) == facialPage && brows.Parent == sensitivity.Parent,
+            "Eye smoothing or brow controls are on the wrong workflow page.");
+        Check(Descendants(form).OfType<DarkSlider>().Count(control => control.AccessibleName == "Direct eye smoothing") == 1 &&
+            Descendants(form).Count(control => ReferenceEquals(control, brows)) == 1 &&
+            Descendants(form).Count(control => ReferenceEquals(control, sensitivity)) == 1,
+            "Moving filters duplicated existing controls.");
+        var handles = new[] { slider, (Control)brows, sensitivity }.ToDictionary(control => control, control => control.Handle);
+        brows.Checked = true;
+        sensitivity.SelectedIndex = 4;
+        slider.Value = 41;
+        Pump(form);
+        var options = form.CaptureLiveOptions();
+        var idle = OperationState(form);
+        foreach (var (size, name) in new[] { (new Size(1280, 900), "normal"), (new Size(780, 580), "minimum") })
+        {
+            form.Size = size;
+            facialTab.PerformClick(); Pump(form);
+            Check(openFilters.Visible && !slider.Visible && brows.Visible && sensitivity.Visible,
+                "Facial tracking lost its filter shortcut or visible brow controls.");
+            facialPage.ScrollControlIntoView(brows.Parent!); Pump(form);
+            var facialViewport = facialPage.RectangleToScreen(facialPage.ClientRectangle);
+            Check(facialViewport.Contains(brows.RectangleToScreen(brows.ClientRectangle)) &&
+                facialViewport.Contains(sensitivity.RectangleToScreen(sensitivity.ClientRectangle)),
+                "Scrolling to Brows did not expose both the adjustment and its sensitivity.");
+            CheckGeometry(form, facialPage, name + " visible Brows card");
+            Capture(form, "brows-" + name);
+            facialPage.ScrollControlIntoView(openFilters); Pump(form);
+            openFilters.PerformClick(); Pump(form);
+            var viewport = filtersPage.RectangleToScreen(filtersPage.ClientRectangle);
+            Check(filtersPage.Visible && slider.Visible && slider.Enabled && !brows.Visible && !sensitivity.Visible &&
+                viewport.Contains(slider.RectangleToScreen(slider.ClientRectangle)),
+                "Filters did not show the live slider at the top or retained brow controls.");
+            CheckGeometry(form, filtersPage, name + " Filters page");
+            var sidebar = filtersTab.Parent!.Parent!;
+            Check(sidebar.RectangleToScreen(sidebar.ClientRectangle).Contains(filtersTab.RectangleToScreen(filtersTab.ClientRectangle)),
+                "Opening Filters left its active sidebar button outside the compact navigation viewport.");
+            Capture(form, "filters-" + name);
+            facialTab.PerformClick(); Pump(form);
+            filtersTab.PerformClick(); Pump(form);
+            Check(handles.All(item => item.Key.Handle == item.Value) && brows.Checked && sensitivity.SelectedIndex == 4 && slider.Value == 41 &&
+                form.CaptureLiveOptions() == options && OperationState(form) == idle,
+                "Filters navigation recreated controls, lost choices or started work.");
+        }
+        var chart = Descendants(filtersPage).OfType<FilterResponsePreview>().Single();
+        Check(chart.Visible && chart.Width >= 240 && chart.AccessibleRole == AccessibleRole.Graphic,
+            "The example graph is missing or clipped in the compact layout.");
+        foreach (var expression in VrchatTrackingFilterTargets.Groups.Concat(VrchatTrackingFilterTargets.Expressions))
+        {
+            var curve = FilterResponsePreview.Simulate(expression, VrchatTrackingFilterRule.Default with { Gain = 50 });
+            Check(curve is { Length: 121 } && Math.Abs(curve[62] - .25f) < .0001f &&
+                Math.Abs(curve[80] - .5f) < .0001f && Math.Abs(curve[0]) < .0001f,
+                $"The example for {expression.Id} does not show a relative half-strength response.");
+        }
+        var brow = VrchatTrackingFilterTargets.Groups[0];
+        Check(FilterResponsePreview.Simulate(brow, new(InputMinimum: 85, InputMaximum: 80)) == null &&
+            FilterResponsePreview.Simulate(brow, new(Minimum: 65, Maximum: 20)) == null,
+            "The example displayed an invalid range.");
+        foreach (var smoothingMode in new[] { VrchatTrackingSmoothing.Fixed, VrchatTrackingSmoothing.Adaptive })
+        {
+            var smooth = FilterResponsePreview.Simulate(brow, new(Smoothing: 150, SmoothingMode: smoothingMode));
+            Check(smooth![46] < .5f && smooth[97] > 0 && smooth.All(value => value is >= 0 and <= 1),
+                "Smoothing was missing from the simulated response.");
+        }
+        var target = Descendants(filtersPage).OfType<ComboBox>().Single(c => c.AccessibleName == "Filter target");
+        var strength = Descendants(filtersPage).OfType<NumericUpDown>().Single(c => c.AccessibleName == "Brow strength (%)");
+        var discard = Descendants(filtersPage).OfType<Button>().Single(c => c.Text == "Discard edits");
+        var apply = Descendants(filtersPage).OfType<Button>().Single(c => c.Text == "Apply filter");
+        string? initialChart = chart.AccessibleDescription;
+        strength.Value = 135;
+        Check(chart.AccessibleDescription != initialChart, "A draft did not refresh the filter preview.");
+        target.SelectedIndex = 1;
+        Check(chart.AccessibleDescription?.Contains("Input and output match") == true, "The preview retained a different brow's draft.");
+        Check(!discard.Visible && strength.Value == 100, "A pending brow edit leaked into the opposite brow.");
+        target.SelectedIndex = 0;
+        Check(discard.Visible && strength.Value == 135, "Returning to a brow lost its pending edit.");
+        apply.PerformClick();
+        Check(!discard.Visible, "Applying a filter left a pending draft.");
+        strength.Value = 175;
+        Check(discard.Visible && Descendants(filtersPage).Any(c => c.Visible && c.Text.StartsWith("Changes pending")),
+            "Editing a saved filter retained its success message.");
+        discard.PerformClick();
+        Check(!discard.Visible && strength.Value == 135, "Discard did not restore the applied filter.");
+        var threshold = Descendants(filtersPage).OfType<NumericUpDown>().Single(c => c.AccessibleName == "Ignore small motions (%)");
+        threshold.Value = 12;
+        Descendants(facialPage).OfType<NumericUpDown>().Single(c => c.AccessibleName == "Left brow gain (%)").Value = 110;
+        Check(discard.Visible && threshold.Value == 12 && strength.Value == 110, "Brow shortcut overwrote pending tuning.");
+        discard.PerformClick();
+        Check(threshold.Value == 0 && strength.Value == 110, "Discard overwrote a committed brow shortcut.");
+        foreach (var (key, expected) in new[] { (Keys.Home, 0), (Keys.PageUp, 10), (Keys.End, 100), (Keys.PageDown, 90), (Keys.Left, 89) })
+        {
+            typeof(DarkSlider).GetMethod("OnKeyDown", Private)!.Invoke(slider, [new KeyEventArgs(key)]);
+            Check(slider.Value == expected, "Eye smoothing key failed: " + key);
+        }
+        slider.Value = 41;
+        var route = Field<HubOutputRouteSwitch>(form, "_outputRouteSetup");
+        route.SelectedIndex = 1; Pump(form);
+        Check(!slider.Enabled && brows.Enabled && sensitivity.Enabled,
+            "Filters changed Direct-only smoothing eligibility or disabled backup eyebrow adjustments.");
+        route.SelectedIndex = 0; Pump(form);
+        Check(slider.Enabled && slider.Value == 41 && brows.Checked && sensitivity.SelectedIndex == 4,
+            "Returning to Direct output lost filter or brow choices.");
+        typeof(HubForm).GetField("_starting", Private)!.SetValue(form, true);
+        typeof(HubForm).GetMethod("UpdateControlState", Private)!.Invoke(form, null);
+        Check(!brows.Enabled && !sensitivity.Enabled, "Moving Brows removed its tracking-transition gate.");
+        typeof(HubForm).GetField("_starting", Private)!.SetValue(form, false);
+        typeof(HubForm).GetMethod("UpdateControlState", Private)!.Invoke(form, null);
+        Check(PreferenceFingerprint(root) == preferences && !Directory.EnumerateFileSystemEntries(root).Any(),
+            "Filters preview wrote saved preferences or installed files.");
+        Console.WriteLine("PASS Filters page and visible Facial tracking Brows at normal/minimum sizes; original controls, route gates and choices preserved.");
+    }
+
     private static void CheckUnreadableOutputPreference()
     {
         var root = Path.Combine(Path.GetTempPath(), "qpro-unreadable-output-" + Guid.NewGuid().ToString("N"));
@@ -581,6 +713,11 @@ internal static class SetupNavigationTests
                 if (args is ["--startup-clicks"]) CheckSteamVrStartupClicks();
                 else if (args is ["--goals"]) { CheckGoalBasedSetupFlow(); CheckSetupCompletionIsolation(); CheckUnreadableOutputPreference(); }
                 else if (args is ["--route-choice"]) CheckUnreadableOutputPreference();
+                else if (args.Length is 1 or 2 && args[0] == "--filters")
+                {
+                    if (args.Length == 2) { _captures = Path.GetFullPath(args[1]); Directory.CreateDirectory(_captures); }
+                    CheckFiltersWorkspace();
+                }
                 else Run(args);
             }
             catch (Exception error) { Console.Error.WriteLine(error); result = 1; }
@@ -604,6 +741,7 @@ internal static class SetupNavigationTests
         CheckGoalBasedSetupFlow();
         CheckSetupCompletionIsolation();
         CheckUnreadableOutputPreference();
+        CheckFiltersWorkspace();
         CheckGpuSetupRouting();
         var root = Path.Combine(Path.GetTempPath(), "qpro-setup-navigation-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
