@@ -17,27 +17,42 @@ internal sealed class VrchatFaceSession
     private bool _stopRequested;
     private TaskCompletionSource? _refreshRequested;
     private readonly Action<VrchatFaceSelection>? _setAdjustments;
+    private int _eyeSmoothing;
+    private int _gazeReset;
     internal Task Completion => _loop;
 
     internal VrchatFaceSession(VrchatFaceSource source, Action<VrchatFaceStatus> report)
         : this(source.Read, source, report, VrchatOscQuery.DiscoverAsync, VrchatOscQuery.RefreshAsync,
-            TimeSpan.FromSeconds(2), source.SetFaceAdjustments, source.ReadWithoutTarget) { }
+            TimeSpan.FromSeconds(2), source.SetFaceAdjustments, source.ReadWithoutTarget, () => source.GazeRevision) { }
 
     internal VrchatFaceSession(Func<IReadOnlyDictionary<string, float>> read, IDisposable source,
         Action<VrchatFaceStatus> report,
         Func<CancellationToken, Task<VrchatOscTarget?>> discover,
         Func<VrchatOscTarget, CancellationToken, Task<VrchatOscTarget?>> refresh, TimeSpan queryInterval,
-        Action<VrchatFaceSelection>? setAdjustments = null, Action? readWithoutTarget = null)
+        Action<VrchatFaceSelection>? setAdjustments = null, Action? readWithoutTarget = null,
+        Func<long>? gazeRevision = null)
     {
         _setAdjustments = setAdjustments;
         _loop = Task.Run(async () =>
         {
             using (source)
-                await RunAsync(read, report, discover, refresh, queryInterval, readWithoutTarget, _stop.Token).ConfigureAwait(false);
+                await RunAsync(read, report, discover, refresh, queryInterval, readWithoutTarget,
+                    gazeRevision, _stop.Token).ConfigureAwait(false);
         });
     }
 
-    internal void UpdateSelection(VrchatFaceSelection selection) => _setAdjustments?.Invoke(selection);
+    internal void UpdateSelection(VrchatFaceSelection selection)
+    {
+        _setAdjustments?.Invoke(selection);
+        Interlocked.Increment(ref _gazeReset);
+    }
+
+    internal void UpdateEyeSmoothing(int amount)
+    {
+        amount = Math.Clamp(amount, 0, 100);
+        if (Interlocked.Exchange(ref _eyeSmoothing, amount) != amount)
+            Interlocked.Increment(ref _gazeReset);
+    }
 
     internal async Task RequestRefreshAsync(CancellationToken token)
     {
@@ -64,7 +79,7 @@ internal sealed class VrchatFaceSession
     private async Task RunAsync(Func<IReadOnlyDictionary<string, float>> read,
         Action<VrchatFaceStatus> report, Func<CancellationToken, Task<VrchatOscTarget?>> discover,
         Func<VrchatOscTarget, CancellationToken, Task<VrchatOscTarget?>> refresh, TimeSpan queryInterval,
-        Action? readWithoutTarget, CancellationToken token)
+        Action? readWithoutTarget, Func<long>? gazeRevision, CancellationToken token)
     {
         VrchatOscTarget? target = null;
         VrchatOscTarget? writerTarget = null;
@@ -76,6 +91,9 @@ internal sealed class VrchatFaceSession
         bool checkedWithoutTarget = false;
         var clock = Stopwatch.StartNew();
         var nextQuery = TimeSpan.Zero;
+        var smoothing = new VrchatGazeSmoothing();
+        int gazeReset = 0;
+        long gazeSourceRevision = 0;
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(20));
         using var queryLifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
 
@@ -113,6 +131,7 @@ internal sealed class VrchatFaceSession
                     else if (checkedRequest is not null) checkedWithoutTarget = true;
                     if (found is not null && !SameAvatar(writerTarget, found))
                     {
+                        smoothing.Reset();
                         // A changed avatar may reuse addresses for other actions. Never
                         // send the previous avatar's reset into the new namespace.
                         output?.Dispose();
@@ -132,6 +151,7 @@ internal sealed class VrchatFaceSession
 
                 if (target is null || output is null || output.SupportedInputCount == 0)
                 {
+                    smoothing.Reset();
                     if (readWithoutTarget is null) read();
                     else readWithoutTarget();
                     Status(target is not null ? "VRChat found. This avatar has no recognized face or eye inputs."
@@ -140,6 +160,15 @@ internal sealed class VrchatFaceSession
                     continue;
                 }
                 var frame = read();
+                int requestedReset = Volatile.Read(ref _gazeReset);
+                long revision = gazeRevision?.Invoke() ?? 0;
+                if (requestedReset != gazeReset || revision != gazeSourceRevision)
+                {
+                    smoothing.Reset();
+                    gazeReset = requestedReset;
+                    gazeSourceRevision = revision;
+                }
+                frame = smoothing.Apply(frame, Volatile.Read(ref _eyeSmoothing));
                 token.ThrowIfCancellationRequested();
                 try { output.Send(frame); }
                 catch (SocketException)
