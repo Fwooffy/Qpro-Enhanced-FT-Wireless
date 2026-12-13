@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import textwrap
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -14,6 +13,53 @@ import cv2
 import numpy as np
 
 from capture_format import CaptureWriter
+
+
+# OpenCV uses BGR. These colors match the standard Qpro Companion theme.
+BACKGROUND = (33, 29, 22)
+PANEL = (46, 41, 31)
+INSET = (38, 33, 23)
+RAISED = (62, 56, 43)
+BORDER = (110, 103, 83)
+ACCENT = (198, 208, 114)
+TEXT = (255, 255, 255)
+MUTED = (201, 197, 180)
+GOOD = (184, 228, 145)
+WARNING = (138, 208, 240)
+CALIBRATION_WIDTH, CALIBRATION_HEIGHT = 1280, 800
+CAMERA_X, CAMERA_Y, CAMERA_SIZE = (48, 370), 234, 306
+
+
+def _text(image, value, x, y, size=0.6, color=TEXT, weight=1, *, max_width=None):
+    if max_width is not None:
+        # OpenCV 4 and 5 ship different font metrics.
+        width = _text_width(value, size, weight)
+        if width > max_width:
+            size *= (max_width - 2) / width
+    cv2.putText(image, value, (x, y), cv2.FONT_HERSHEY_SIMPLEX,
+                size, color, weight, cv2.LINE_AA)
+
+
+def _text_width(value: str, size: float, weight: int = 1) -> int:
+    return cv2.getTextSize(value, cv2.FONT_HERSHEY_SIMPLEX, size, weight)[0][0]
+
+
+def _right_text(image, value, right, y, size, color=MUTED, weight=1):
+    _text(image, value, right - _text_width(value, size, weight), y, size, color, weight)
+
+
+def _instruction_lines(instruction: str, width: int, size: float) -> list[str]:
+    """Balance the two lines of longer prompts, preferring full sentences."""
+    if _text_width(instruction, size) <= width:
+        return [instruction]
+    words = instruction.split()
+    splits = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+
+    def score(pair):
+        longest = max(_text_width(line, size) for line in pair)
+        return longest > width, not pair[0].endswith("."), longest
+
+    return list(min(splits, key=score)) if splits else [instruction]
 
 
 @dataclass(frozen=True)
@@ -284,7 +330,8 @@ class TongueStillCaptureSession:
         *,
         prompts: list[TongueStillPrompt] | None = None,
         session_type: str = "tongue-stereo-stills-v1",
-        title: str = "Quest Pro manual stereo tongue capture",
+        title: str = "Full tongue calibration",
+        example_directory: str | Path | None = None,
     ) -> None:
         self.path = Path(path).resolve()
         self.prompts = list(prompts or TONGUE_STILL_PROMPTS)
@@ -298,7 +345,19 @@ class TongueStillCaptureSession:
         self.finished_monotonic_ns: int | None = None
         self.samples: list[dict[str, object]] = []
         self.skipped_prompts: set[int] = set()
-        self.message = "Hold the requested pose, then press SPACE once per still."
+        self.message = ""
+        self._example_directory = (
+            Path(example_directory) if example_directory is not None
+            else Path(__file__).resolve().with_name("calibration-poses")
+        )
+        self._examples: dict[str, str] | None = None
+        self._example_checksums: dict[str, str] | None = None
+        self._example_metadata: dict[str, dict] = {}
+        self._example_view = "front"
+        self._example_index = -1
+        self._example: np.ndarray | None = None
+        self._view_state: tuple | None = None
+        self._view: np.ndarray | None = None
         self._save()
 
     @property
@@ -313,21 +372,24 @@ class TongueStillCaptureSession:
         ]
 
     def handle_key(self, key: str) -> str | None:
+        # A receiver poll can deliver extra keys after the final Enter or K.
+        if self.completed:
+            return None
         normalized = key.lower()
         if normalized == " ":
             if self.pending_capture:
-                self.message = "Capture already queued; keep holding the pose."
+                self.message = "A still is already queued. Keep holding the pose."
                 return "not_ready"
             self.pending_capture = True
-            self.message = "Capturing the next synchronized stereo frame..."
+            self.message = "Waiting for the next frame from both cameras."
             return "started"
         if normalized in ("\r", "\n"):
             count = len(self.active_samples())
             if count < self.current.minimum_captures:
-                self.message = (
-                    f"Need {self.current.minimum_captures - count} more still(s) before advancing."
-                )
+                remaining = self.current.minimum_captures - count
+                self.message = f"Save {remaining} more {'still' if remaining == 1 else 'stills'} to continue."
                 return "not_ready"
+            self.skipped_prompts.discard(self.current_index)
             self.current_index += 1
             self.pending_capture = False
             if self.current_index >= len(self.prompts):
@@ -336,7 +398,7 @@ class TongueStillCaptureSession:
                 self.message = "Dataset capture complete."
                 self._save()
                 return "completed"
-            self.message = "New card: form the pose, hold still, then press SPACE."
+            self.message = ""
             self._save()
             return "advanced"
         if normalized == "k":
@@ -348,13 +410,13 @@ class TongueStillCaptureSession:
                 self.completed = True
                 self._save()
                 return "completed"
-            self.message = "Card skipped."
+            self.message = "Previous pose skipped."
             self._save()
             return "skipped"
         if normalized in ("b", "\x08"):
             self.current_index = max(0, self.current_index - 1)
             self.pending_capture = False
-            self.message = "Returned to the previous card; existing stills are preserved."
+            self.message = "Your previous stills are kept."
             self._save()
             return "back"
         if normalized == "x":
@@ -362,10 +424,10 @@ class TongueStillCaptureSession:
                 if (int(sample["promptIndex"]) == self.current_index
                         and not sample.get("excluded", False)):
                     sample["excluded"] = True
-                    self.message = "Last still excluded non-destructively."
+                    self.message = "Last still excluded. You can take another."
                     self._save()
                     return "back"
-            self.message = "There is no still to undo on this card."
+            self.message = "No stills to undo for this pose."
             return "not_ready"
         return None
 
@@ -395,13 +457,7 @@ class TongueStillCaptureSession:
             }
         )
         self.pending_capture = False
-        count = len(self.active_samples())
-        if count >= prompt_value.recommended_captures:
-            self.message = "Recommended coverage reached. ENTER advances; SPACE adds another."
-        else:
-            self.message = (
-                f"Still saved. Add {prompt_value.recommended_captures - count} more with tiny natural variation."
-            )
+        self.message = ""
         self._save()
         return True
 
@@ -421,6 +477,7 @@ class TongueStillCaptureSession:
             "finishedMonotonicNs": self.finished_monotonic_ns,
             "currentPrompt": self.current_index,
             "skippedPrompts": sorted(self.skipped_prompts),
+            "missingRequiredPoses": self._missing_required_poses() if self.completed else 0,
             "samples": self.samples,
             "prompts": [asdict(value) for value in self.prompts],
             "capturePolicy": "one exact synchronized stereo pair per Space press",
@@ -434,99 +491,236 @@ class TongueStillCaptureSession:
     def render(
         self, strip: np.ndarray, labels_ready: bool, *,
         factory_values_static: bool = False,
+        viewport: tuple[int, int] | None = None,
     ) -> np.ndarray:
-        image = np.zeros((820, 1280, 3), dtype=np.uint8)
-        current = self.current
-        cv2.putText(image, self.title, (24, 42),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.88, (245, 245, 245), 2, cv2.LINE_AA)
-        cv2.putText(
-            image, f"CARD {self.current_index + 1}/{len(self.prompts)}  {current.name}",
-            (24, 82), cv2.FONT_HERSHEY_SIMPLEX, 0.72, (80, 245, 120), 2, cv2.LINE_AA,
-        )
-        status = (
-            "FACTORY PACKETS READY" if labels_ready
-            else "WAITING FOR NATIVE TONGUE REFERENCE"
-        )
-        cv2.putText(image, status, (760, 80), cv2.FONT_HERSHEY_SIMPLEX, 0.46,
-                    (80, 245, 120) if labels_ready else (80, 80, 255), 1, cv2.LINE_AA)
-
-        # Show the exact two inputs that will be written by the next key press.
-        for view, label in ((0, "camera 2 / left-face view"), (1, "camera 3 / right-face view")):
-            panel = strip[:, view * 400:(view + 1) * 400]
-            panel = cv2.resize(panel, (300, 300), interpolation=cv2.INTER_AREA)
-            panel = cv2.cvtColor(panel, cv2.COLOR_GRAY2BGR)
-            x = 24 + view * 324
-            image[110:410, x:x + 300] = panel
-            cv2.putText(image, label, (x, 432), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
-                        (190, 190, 190), 1, cv2.LINE_AA)
-
-        self._draw_pose_guide(image, current, origin=(775, 245))
-        cv2.putText(image, f"Official target: {current.guide}", (700, 425),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.58, (80, 220, 255), 2, cv2.LINE_AA)
-        cv2.putText(image, f"Mouth context: {current.context}", (700, 458),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.52, (215, 215, 215), 1, cv2.LINE_AA)
-        for line_index, line in enumerate(textwrap.wrap(current.instruction, width=75)[:2]):
-            cv2.putText(image, line, (24, 500 + line_index * 34),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.60, (240, 240, 240), 1, cv2.LINE_AA)
-
         count = len(self.active_samples())
-        cv2.putText(
-            image,
-            f"Saved on this card: {count}/{current.recommended_captures} recommended "
-            f"({current.minimum_captures} minimum)",
-            (24, 590), cv2.FONT_HERSHEY_SIMPLEX, 0.62,
-            (80, 220, 255) if count < current.recommended_captures else (80, 245, 120),
-            2, cv2.LINE_AA,
-        )
-        cv2.putText(image, self.message, (24, 635), cv2.FONT_HERSHEY_SIMPLEX,
-                    0.56, (220, 220, 220), 1, cv2.LINE_AA)
-        if factory_values_static:
-            cv2.putText(
-                image, "Face values are static; these pose cards provide the tongue labels.",
-                (24, 668), cv2.FONT_HERSHEY_SIMPLEX, 0.48,
-                (80, 220, 255), 1, cv2.LINE_AA,
-            )
-        cv2.putText(image, "SPACE capture one still | ENTER next | X undo | B previous | K skip | Q stop safely",
-                    (24, 700), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (170, 210, 255), 1, cv2.LINE_AA)
-        cv2.putText(image, "Keep tongue visible in both views. Adjust fit if facial hair or tape hides it.",
-                    (24, 740), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (170, 170, 170), 1, cv2.LINE_AA)
-        cv2.putText(image, "Semantics: docs.vrcft.io - Unified Expressions / Parameters",
-                    (24, 780), cv2.FONT_HERSHEY_SIMPLEX, 0.44, (130, 130, 130), 1, cv2.LINE_AA)
-        return image
+        cameras_ready = strip.shape == (400, 800)
+        state = (self.current_index, count, self.message, self.completed,
+                 labels_ready, factory_values_static, cameras_ready, self.pending_capture)
+        # Only the two previews change with every frame. Keep text and the
+        # decoded pose image out of the live camera redraw path.
+        if self._view is None or self._view_state != state:
+            self._view = self._render_card(count, labels_ready, factory_values_static, cameras_ready)
+            self._view_state = state
+        image = self._view.copy()
+        if cameras_ready and not self.completed:
+            for view, x in enumerate(CAMERA_X):
+                panel = strip[:, view * 400:(view + 1) * 400]
+                panel = cv2.resize(panel, (CAMERA_SIZE, CAMERA_SIZE), interpolation=cv2.INTER_AREA)
+                target = image[CAMERA_Y:CAMERA_Y + CAMERA_SIZE, x:x + CAMERA_SIZE]
+                cv2.cvtColor(panel, cv2.COLOR_GRAY2BGR, dst=target)
+        return self._fit_viewport(image, viewport) if viewport is not None else image
 
     @staticmethod
-    def _draw_pose_guide(
-        image: np.ndarray, current: TongueStillPrompt, origin: tuple[int, int]
-    ) -> None:
-        x, y = origin
-        cv2.ellipse(image, (x + 165, y), (150, 75), 0, 0, 360, (150, 150, 150), 3)
-        if not current.targets.get("visibility", 0.0):
-            cv2.line(image, (x + 55, y), (x + 275, y), (190, 190, 190), 4)
-            cv2.putText(image, "TONGUE HIDDEN", (x + 78, y + 12),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.48, (170, 170, 170), 1, cv2.LINE_AA)
-            return
-        horizontal = float(current.targets.get("horizontal", 0.0))
-        vertical = float(current.targets.get("vertical", 0.0))
-        extension = float(current.targets.get("extension", 0.75))
-        tip = (round(x + 165 + horizontal * 100), round(y + 35 - vertical * 62))
-        half_width = round(35 + 24 * current.targets.get("flat", 0.0)
-                           - 13 * current.targets.get("squish", 0.0))
-        length = round(38 + extension * 44)
-        points = np.asarray([
-            (x + 165 - half_width, y + 5), (x + 165 + half_width, y + 5),
-            (tip[0] + half_width // 2, tip[1] + length // 2), tip,
-            (tip[0] - half_width // 2, tip[1] + length // 2),
-        ], dtype=np.int32)
-        cv2.fillPoly(image, [points], (105, 120, 235))
-        cv2.polylines(image, [points], True, (170, 190, 255), 2, cv2.LINE_AA)
-        if horizontal or vertical:
-            end = (round(x + 165 + horizontal * 130), round(y - vertical * 100))
-            cv2.arrowedLine(image, (x + 165, y), end, (80, 245, 120), 3, cv2.LINE_AA)
-        shape = next(
-            (name for name in ("roll", "bend_down", "curl_up", "squish", "flat", "twist")
-             if abs(float(current.targets.get(name, 0.0))) > 0.1),
-            None,
+    def _fit_viewport(image: np.ndarray, viewport: tuple[int, int]) -> np.ndarray:
+        width, height = viewport
+        if min(width, height) < 32:
+            return image
+        if abs(width * CALIBRATION_HEIGHT - height * CALIBRATION_WIDTH) <= CALIBRATION_WIDTH:
+            return image
+        # Win32 HighGUI stretches its image to the client rectangle. Pad to
+        # the current aspect ratio while bounding rendering work at 1280x800.
+        pixels = min(1.0, CALIBRATION_WIDTH / width, CALIBRATION_HEIGHT / height)
+        width, height = round(width * pixels), round(height * pixels)
+        scale = min(width / CALIBRATION_WIDTH, height / CALIBRATION_HEIGHT)
+        content_width = round(CALIBRATION_WIDTH * scale)
+        content_height = round(CALIBRATION_HEIGHT * scale)
+        x, y = (width - content_width) // 2, (height - content_height) // 2
+        content = cv2.resize(
+            image, (content_width, content_height), interpolation=cv2.INTER_LINEAR,
         )
-        if shape:
-            cv2.putText(image, shape.replace("_", " ").upper(), (x + 110, y + 112),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.48, (80, 220, 255), 1, cv2.LINE_AA)
+        return cv2.copyMakeBorder(content, y, height - content_height - y,
+                                  x, width - content_width - x,
+                                  cv2.BORDER_CONSTANT, value=BACKGROUND)
+
+    def _pose_example(self) -> np.ndarray | None:
+        if self._example_index == self.current_index:
+            return self._example
+        self._example_index, self._example = self.current_index, None
+        if self._examples is None:
+            try:
+                index = json.loads((self._example_directory / "index.json").read_text(encoding="utf-8"))
+                self._examples = index["poses"] if isinstance(index["poses"], dict) else {}
+                metadata = index.get("poseMetadata")
+                if isinstance(metadata, dict):
+                    self._example_metadata = metadata
+                if "imageSha256" in index:
+                    hashes = index["imageSha256"]
+                    self._example_checksums = hashes if isinstance(hashes, dict) else {}
+            except (OSError, ValueError, TypeError, KeyError):
+                self._examples = {}
+        key = pose_example_key(self.current)
+        metadata = self._example_metadata.get(key)
+        view = metadata.get("view") if isinstance(metadata, dict) else None
+        self._example_view = view if view in ("side", "three-quarter") else "front"
+        filename = self._examples.get(key)
+        if (not isinstance(filename, str) or filename != Path(filename).name
+                or Path(filename).suffix.lower() not in {".png", ".jpg", ".jpeg"}):
+            return None
+        try:
+            data = (self._example_directory / filename).read_bytes()
+            if self._example_checksums is not None:
+                if hashlib.sha256(data).hexdigest() != self._example_checksums.get(filename):
+                    return None
+            if data:
+                self._example = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+        except (OSError, ValueError, cv2.error):
+            pass
+        return self._example
+
+    def _guidance(
+        self, count: int, labels_ready: bool, cameras_ready: bool, factory_values_static: bool,
+    ) -> tuple[str, str, tuple[int, int, int]]:
+        if not cameras_ready:
+            return "Waiting for both cameras", "Check the headset connection and camera stream.", WARNING
+        if not labels_ready:
+            return "Enable face tracking to save stills", "Turn on face sharing in your streaming app.", WARNING
+        if self.pending_capture:
+            return "Hold still", self.message, ACCENT
+
+        # The receiver reports a blocked Space press while labels are absent.
+        # Once packets return, that old warning must not obscure the next action.
+        message = self.message if not self.message.startswith("Waiting for native face tracking") else ""
+        if count >= self.current.recommended_captures:
+            next_action = "finish" if self.current_index + 1 == len(self.prompts) else "move to the next pose"
+            heading = f"Press Enter to {next_action}"
+            detail = "Recommended count reached. Space saves another still."
+        elif count >= self.current.minimum_captures:
+            heading = "Minimum reached"
+            remaining = self.current.recommended_captures - count
+            detail = f"Save {remaining} more for best results or press Enter to continue."
+        else:
+            heading = "Hold the pose and press Space"
+            remaining = self.current.minimum_captures - count
+            detail = (f"Still saved. Take {remaining} more before moving on." if count
+                      else "Check both views. Each press saves one pair on this PC.")
+        if factory_values_static:
+            detail = "Face values are steady. This pose still provides the tongue labels."
+        return heading, message or detail, WARNING if factory_values_static else TEXT
+
+    def _required_for_training(self, card: TongueStillPrompt) -> bool:
+        # Mirror prepare_tongue_stills.validate_focused_arc_session. K still
+        # skips this pose, but users need to know when that affects training.
+        return self.session_type == "tongue-stereo-arc-v3" and (
+            card.context.startswith("facial hair / ") or card.name.startswith("Mid diagonal ")
+        )
+
+    def _missing_required_poses(self) -> int:
+        return sum(
+            self._required_for_training(card) and len(self.active_samples(index)) < max(4, card.minimum_captures)
+            for index, card in enumerate(self.prompts)
+        )
+
+    def _render_summary(self, image: np.ndarray) -> None:
+        kept = [sample for sample in self.samples if not sample.get("excluded", False)]
+        recorded = len({sample["promptIndex"] for sample in kept})
+        missing = self._missing_required_poses()
+        color = GOOD if kept and not missing else WARNING
+        image[238:530, 198:1082] = PANEL
+        image[238:530, 198:204] = color
+        title = "Capture complete" if kept else "No stills saved"
+        detail = ("Your stills are saved on this PC. Review the recording in Personalize."
+                  if kept else "Start a new recording in Personalize to capture poses.")
+        if missing and kept:
+            title = "Recording needs more poses"
+            detail = "Some required poses are incomplete. Record them again before training."
+        _text(image, title, 246, 316, 1.18, color, 2)
+        _text(image, f"Poses recorded   {recorded} of {len(self.prompts)}", 246, 383, 0.80, TEXT, 2)
+        _text(image, f"Stereo pairs kept   {len(kept)}", 682, 383, 0.80, TEXT, 2)
+        cv2.line(image, (246, 418), (1034, 418), BORDER)
+        _text(image, detail, 246, 476, 0.69, MUTED, max_width=788)
+
+    def _render_card(
+        self, count: int, labels_ready: bool, factory_values_static: bool, cameras_ready: bool,
+    ) -> np.ndarray:
+        image = np.empty((CALIBRATION_HEIGHT, CALIBRATION_WIDTH, 3), dtype=np.uint8)
+        image[:] = BACKGROUND
+        current = self.current
+        card, total = self.current_index + 1, len(self.prompts)
+        _text(image, self.title, 28, 36, 0.67, ACCENT, 2)
+        step_x = 28 + _text_width(self.title, 0.67, 2)
+        cv2.line(image, (step_x + 21, 20), (step_x + 21, 39), BORDER)
+        _text(image, f"Pose {card} of {total}", step_x + 42, 36, 0.66, TEXT, 2)
+        image[54:59, 28:1252] = RAISED
+        image[54:59, 28:28 + round(1224 * card / total)] = ACCENT
+
+        if self.completed:
+            self._render_summary(image)
+            return image
+
+        status = "Face tracking ready" if labels_ready else "Waiting for face tracking"
+        color = GOOD if labels_ready else WARNING
+        cv2.circle(image, (1236 - _text_width(status, 0.62), 30), 5, color, -1, cv2.LINE_AA)
+        _right_text(image, status, 1252, 36, 0.62, color)
+        _text(image, current.name, 28, 106, 1.24, TEXT, 2)
+        if self._required_for_training(current):
+            _right_text(image, "Required for training", 1252, 104, 0.62, WARNING, 2)
+        lines = _instruction_lines(current.instruction, 1060, 0.75)
+        for index, line in enumerate(lines):
+            _text(image, line, 28, 143 + index * 27, 0.75, MUTED, max_width=1224)
+
+        image[186:560, 28:696] = PANEL
+        for camera, x, side in zip((2, 3), CAMERA_X, ("Left", "Right")):
+            label = f"{side} view"
+            _text(image, label, x, 218, 0.69, TEXT, 2)
+            source = f"Live camera {camera}" if cameras_ready else f"Camera {camera}"
+            _text(image, source, x + _text_width(label, 0.69, 2) + 16, 218, 0.58,
+                  GOOD if cameras_ready else MUTED)
+            if not cameras_ready:
+                image[CAMERA_Y:CAMERA_Y + CAMERA_SIZE, x:x + CAMERA_SIZE] = INSET
+                waiting = "Waiting for video"
+                _text(image, waiting, x + (CAMERA_SIZE - _text_width(waiting, 0.62)) // 2,
+                      CAMERA_Y + CAMERA_SIZE // 2, 0.62, MUTED)
+
+        image[186:560, 712:1252] = PANEL
+        _text(image, "Pose example", 732, 218, 0.69, ACCENT, 2)
+        image[CAMERA_Y:CAMERA_Y + CAMERA_SIZE, 732:1232] = INSET
+        example = self._pose_example()
+        if example is not None:
+            caption = {
+                "front": "Mirrored to match you",
+                "side": "Side view",
+                "three-quarter": "Angled view - keep centered",
+            }[self._example_view]
+            _right_text(image, caption, 1232, 218, 0.56)
+            height, width = example.shape[:2]
+            scale = min(500 / width, CAMERA_SIZE / height)
+            resized = cv2.resize(example, (round(width * scale), round(height * scale)),
+                                 interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
+            height, width = resized.shape[:2]
+            x, y = 732 + (500 - width) // 2, CAMERA_Y + (CAMERA_SIZE - height) // 2
+            image[y:y + height, x:x + width] = resized
+        else:
+            _text(image, "Example unavailable", 764, 382, 0.74, TEXT, 2)
+            _text(image, "Follow the instructions above.", 764, 416, 0.63, MUTED)
+
+        minimum, goal = current.minimum_captures, current.recommended_captures
+        image[576:698, 28:1252] = RAISED
+        _text(image, f"{count} {'still' if count == 1 else 'stills'} saved", 48, 622, 0.83, TEXT, 2)
+        _right_text(image, f"{minimum} minimum  /  {goal} recommended", 524, 621, 0.56)
+        for index in range(goal):
+            left = 48 + round(482 * index / goal)
+            right = 42 + round(482 * (index + 1) / goal)
+            image[646:656, left:right] = ACCENT if index < count else BORDER
+        cv2.line(image, (550, 598), (550, 675), BORDER)
+        heading, detail, color = self._guidance(count, labels_ready, cameras_ready, factory_values_static)
+        _text(image, heading, 576, 626, 0.85, color, 2, max_width=656)
+        _text(image, detail, 576, 660, 0.61, MUTED, max_width=656)
+
+        primary = None
+        if count >= goal and not self.pending_capture:
+            primary = "Enter"
+        elif labels_ready and cameras_ready and not self.pending_capture:
+            primary = "Space"
+        image[718:, :] = INSET
+        actions = (
+            (28, "Space", "Save still"), (251, "Enter", "Finish" if card == total else "Next pose"),
+            (487, "X", "Undo still"), (675, "B", "Previous pose"),
+            (898, "K", "Skip pose"), (1087, "Q", "Stop safely"),
+        )
+        for x, key, action in actions:
+            width = _text_width(key, 0.64, 2) + 26
+            image[740:778, x:x + width] = ACCENT if key == primary else RAISED
+            _text(image, key, x + 13, 766, 0.64, INSET if key == primary else TEXT, 2)
+            _text(image, action, x + width + 12, 766, 0.62, TEXT if key == primary else MUTED)
+        return image
