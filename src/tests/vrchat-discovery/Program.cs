@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -294,6 +296,90 @@ using (var http = new HttpClient(new FixtureHandler(async (_, token) =>
     Check(await VrchatOscQuery.ReadAsync(http, service, CancellationToken.None) is null, "Expire an unresponsive HTTP service.");
 }
 
+// Exercise the production HttpClient configuration too: a handler fixture cannot
+// establish that redirects, response headers and stalled socket reads are bounded.
+foreach (string attack in new[] { "valid", "redirect", "headers", "host-size", "chunked-size", "depth", "slow-body" })
+{
+    await using var peer = new RawHttpPeer(async (path, stream, token) =>
+    {
+        if (attack == "redirect")
+        {
+            await RawHttpPeer.WriteAsync(stream, "HTTP/1.1 302 Found\r\nLocation: /redirected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", token);
+            return;
+        }
+        if (attack == "headers")
+        {
+            await RawHttpPeer.WriteAsync(stream, "HTTP/1.1 200 OK\r\nX-Oversize: " + new string('a', 20 * 1024)
+                + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", token);
+            return;
+        }
+        if (attack == "host-size")
+        {
+            await RawHttpPeer.JsonAsync(stream, new string(' ', 16 * 1024 + 1), token);
+            return;
+        }
+        if (path == "/?HOST_INFO")
+        {
+            await RawHttpPeer.JsonAsync(stream, host, token);
+            return;
+        }
+        if (attack == "valid")
+            await RawHttpPeer.JsonAsync(stream, tree, token);
+        else if (attack == "chunked-size")
+        {
+            string body = new string(' ', 2 * 1024 * 1024 + 1);
+            await RawHttpPeer.WriteAsync(stream, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+                + body.Length.ToString("X") + "\r\n" + body + "\r\n0\r\n\r\n", token);
+        }
+        else if (attack == "depth")
+            await RawHttpPeer.JsonAsync(stream, new string('[', 49) + "0" + new string(']', 49), token);
+        else
+        {
+            await RawHttpPeer.WriteAsync(stream, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n{", token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+        }
+    });
+    var probe = new VrchatOscTarget(new(IPAddress.Loopback, 32001), new Dictionary<string, string>())
+        { Service = service with { QueryEndpoint = peer.Endpoint } };
+    var clock = Stopwatch.StartNew();
+    var refreshed = await VrchatOscQuery.RefreshAsync(probe, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+    Check(attack == "valid" ? refreshed is { NativeFace: true, AvatarId: avatarId, Endpoint.Port: 32001 } : refreshed is null,
+        $"Production HTTP client handles local peer {attack}.");
+    Check(clock.Elapsed < TimeSpan.FromSeconds(4), $"Local peer {attack} does not hold refresh indefinitely.");
+    if (attack == "redirect")
+        Check(peer.Requests.SequenceEqual(["/?HOST_INFO"]), "Production client never follows a peer's redirect.");
+}
+
+{
+    var bodyStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    await using var peer = new RawHttpPeer(async (path, stream, token) =>
+    {
+        if (path == "/?HOST_INFO")
+            await RawHttpPeer.JsonAsync(stream, host, token);
+        else
+        {
+            await RawHttpPeer.WriteAsync(stream, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n{", token);
+            bodyStarted.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+        }
+    });
+    var probe = new VrchatOscTarget(new(IPAddress.Loopback, 32001), new Dictionary<string, string>())
+        { Service = service with { QueryEndpoint = peer.Endpoint } };
+    using var cancel = new CancellationTokenSource();
+    var refresh = VrchatOscQuery.RefreshAsync(probe, cancel.Token);
+    await bodyStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    cancel.Cancel();
+    try
+    {
+        await refresh.WaitAsync(TimeSpan.FromSeconds(2));
+        throw new InvalidOperationException("A canceled real socket read must not return a target.");
+    }
+    catch (OperationCanceledException)
+    {
+        Check(cancel.IsCancellationRequested, "Propagate caller cancellation during a stalled production HTTP body read.");
+    }
+}
+
 using (var dns = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
 using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
 {
@@ -369,5 +455,79 @@ sealed class StreamedBody(string content) : ByteArrayContent(Encoding.UTF8.GetBy
     {
         length = 0;
         return false;
+    }
+}
+
+sealed class RawHttpPeer : IAsyncDisposable
+{
+    private readonly TcpListener listener = new(IPAddress.Loopback, 0);
+    private readonly CancellationTokenSource stop = new();
+    private readonly List<Task> connections = [];
+    private readonly Func<string, NetworkStream, CancellationToken, Task> reply;
+    private readonly Task accepting;
+    internal ConcurrentQueue<string> Requests { get; } = new();
+    internal IPEndPoint Endpoint => (IPEndPoint)listener.LocalEndpoint;
+
+    internal RawHttpPeer(Func<string, NetworkStream, CancellationToken, Task> reply)
+    {
+        this.reply = reply;
+        listener.Start();
+        accepting = AcceptAsync();
+    }
+
+    private async Task AcceptAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                var client = await listener.AcceptTcpClientAsync(stop.Token);
+                connections.Add(RespondAsync(client));
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    }
+
+    private async Task RespondAsync(TcpClient client)
+    {
+        using (client)
+        {
+            try
+            {
+                using var stream = client.GetStream();
+                var request = new StringBuilder();
+                var one = new byte[1];
+                while (request.Length < 8192)
+                {
+                    if (await stream.ReadAsync(one, stop.Token) == 0) return;
+                    request.Append((char)one[0]);
+                    if (request.Length >= 4 && request.ToString(request.Length - 4, 4) == "\r\n\r\n")
+                    {
+                        string path = request.ToString().Split(' ')[1];
+                        Requests.Enqueue(path);
+                        await reply(path, stream, stop.Token);
+                        return;
+                    }
+                }
+            }
+            catch (IOException) { } // Rejected responses may close before the fixture finishes writing.
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
+    internal static Task WriteAsync(NetworkStream stream, string response, CancellationToken token) =>
+        stream.WriteAsync(Encoding.UTF8.GetBytes(response), token).AsTask();
+
+    internal static Task JsonAsync(NetworkStream stream, string json, CancellationToken token) =>
+        WriteAsync(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+            + Encoding.UTF8.GetByteCount(json) + "\r\nConnection: close\r\n\r\n" + json, token);
+
+    public async ValueTask DisposeAsync()
+    {
+        stop.Cancel();
+        await accepting;
+        listener.Stop();
+        await Task.WhenAll(connections);
+        stop.Dispose();
     }
 }
