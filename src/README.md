@@ -31,7 +31,7 @@ For avatar creators: [VRChat face OSC](https://creators.vrchat.com/avatars/face-
 
 The Hub checks for newer stable releases at startup and shows a popup when one is available. Choose **Update** to download and verify it, then **Restart and update** to apply it in the existing folder. Your personal/imported models, recordings, saved settings and connection choices stay in place. Native forwarding resumes when the Hub reopens. Start optional features again when ready.
 
-Automatic checks can be turned off in the update window. **Include prereleases** is off by default. The updater only offers newer versions; another V3.1.0 test build needs a manual download.
+Automatic checks can be turned off in the update window. **Include prereleases (test builds)** is off by default. The updater only offers newer versions; another V3.1.0 test build needs a manual download.
 
 Use **Updates > Components** for private runtimes and installed optional components. Stop tracking or training first. Module recovery is available for installed backup and older Qpro modules.
 
@@ -51,7 +51,7 @@ Before changing your headset, compare its **exact model and firmware build** wit
 - Carries headset camera and eye data over USB or wireless ADB. Wireless ADB requires Magisk root access for Shell / ADB Shell and a trusted private network.
 - Runs the tongue model on AMD ROCm, NVIDIA CUDA, or CPU when the corresponding runtime is available. The Hub's Activity log reports the backend used.
 
-**Experimental relative pupil dilation** has been live-tested in VRChat. It is an avatar animation estimate, not a calibrated pupil measurement.
+**Pupil dilation (relative camera estimate)** has been live-tested in VRChat. It is an avatar animation estimate, not a calibrated pupil measurement.
 
 **Steam Link** is selectable under **Streaming app**. Its native OSC input uses port **9015** with eye and face sharing enabled. This source port is separate from the automatically discovered VRChat OSC output destination. Follow the [Steam Link settings](RELEASE_INSTRUCTIONS.md#steam-link-settings). Previous live tests used the VRCFaceTracking route; the new direct output still needs live headset/avatar acceptance.
 
@@ -70,21 +70,21 @@ The wireless transport and AMD inference were tested on a Quest Pro with build `
 On the direct route, native face and eyes stream automatically while Companion is open, the streaming app shares data and VRChat accepts it. Direct native output can run without ADB or Python.
 
 1. Extract the complete release ZIP. Open `QproFaceTracking.exe` from the extracted folder, not from inside the ZIP.
-2. Open **First-time setup > VRChat output**. Leave **Direct to VRChat** selected and choose your **Streaming app**. Close VRCFaceTracking, open VRChat and enable **Action Menu > OSC > Enabled**. Use **Check VRChat connection** and verify that your avatar moves.
-3. For camera or headset tools, open **Headset** and choose **USB cable** or **Wireless ADB (Wi-Fi)**. Enter your Quest's address if using Wi-Fi.
-4. For camera tracking or training, open **PC runtime** and choose **Install runtime**. It prepares Qpro's private Python 3.12. Eligible AMD users can then try **Install ROCm 10.1** under optional AMD setup.
-5. Independent eye gaze starts off. With Singularity's gaze module active, leave it off. To use the Hub's temporary gaze method, connect the rooted headset and use **Check gaze setup**, then **Prepare gaze** after its checks pass.
-6. Use **Choose tracking features** to open **Facial tracking**. Select extras and press **Start tracking**. **Stop tracking** ends extras. On the direct route, close Companion to stop native forwarding.
+2. In **First-time setup**, choose **Native face and eyes** or **Native + extra tracking** and press **Set up selected tracking**. On **Connect your streaming app**, choose **Virtual Desktop** or **Steam Link** and follow the sharing instructions.
+3. For extra tracking, use **Connect your Quest Pro** to choose **USB cable** or **Wireless ADB (Wi-Fi)**. Enter your Quest's address if using Wi-Fi. In **Prepare extra tracking**, choose **GPU type for setup** and press **Install runtime** or **Install runtime + AMD ROCm**.
+4. On **Connect to VRChat**, leave **Direct to VRChat** selected. Close VRCFaceTracking, open VRChat and enable **Action Menu > OSC > Enabled**. Use **Check VRChat connection** and verify that your avatar moves.
+5. On **Review your setup**, choose **Open facial tracking**. To use Companion's temporary gaze method, open **Settings > Optional features > Gaze setup**, then **Check gaze setup** and **Prepare gaze**. Skip both actions with Singularity's gaze module active.
+6. On **Facial tracking > Optional tracking**, select extras and press **Start tracking**. **Stop tracking** ends extras. On the direct route, close Companion to stop native forwarding.
 
-For **VRCFaceTracking backup**, select that route, exit VRCFaceTracking and use **Install Qpro backup module** when available. Installation backs up recognized source modules. Reopen VRCFaceTracking to run the installed module. Both routes need VRChat and OSC, so check them before switching. [Backup setup and recovery](RELEASE_INSTRUCTIONS.md#optional-vrcfacetracking-backup).
+For **VRCFaceTracking backup**, open **First-time setup > Connect to VRChat > Other output options**, select that route, exit VRCFaceTracking and use **Install Qpro backup module** when available. Installation backs up recognized source modules. Reopen VRCFaceTracking to run the installed module. Both routes need VRChat and OSC, so check them before switching. [Backup setup and recovery](RELEASE_INSTRUCTIONS.md#optional-vrcfacetracking-backup).
 
 Applying or restoring the Hub's independent gaze model briefly restarts Meta trackingservice. The headset can appear frozen and momentarily lose positional tracking while it returns; this is expected, not a headset crash. Wait for the Hub's Activity log to confirm tracking has resumed.
 
-The Hub contains the setup controls and opens on First-time setup on the first launch of an extracted copy, then on Facial tracking. The `.cmd` troubleshooting helpers are grouped in `Helpers` in the ZIP. Camera preview is off by default; **Facial tracking > Your session > Show connection and camera settings > Preview tracking cameras** can show camera windows without changing tracking output, and your choice is saved. The release ZIP has the [beginner PDF guide](Quest_Pro_Enhanced_Face_Tracking_Guide.pdf) in its main folder. It covers USB, wireless pairing, the PC runtime, and tracking; the [technical notes](RELEASE_README.md) give more detail.
+The Hub contains the setup controls and opens on First-time setup until you finish the review, then on Facial tracking. The `.cmd` troubleshooting helpers are grouped in `Helpers` in the ZIP. Camera preview is off by default; **Facial tracking > Connection > Connection and camera settings > Preview tracking cameras** can show camera windows without changing tracking output, and your choice is saved. The release ZIP has the [beginner PDF guide](Quest_Pro_Enhanced_Face_Tracking_Guide.pdf) in its main folder. It covers USB, wireless pairing, the PC runtime, and tracking; the [technical notes](RELEASE_README.md) give more detail.
 
 If Windows will not let you delete an older extracted Qpro folder, close its Hub and camera preview first. If the folder is still in use, open Task Manager > Details and end a leftover `adb.exe` process, then try deleting the old folder again. Ending `adb.exe` temporarily disconnects other Android tools using that ADB server.
 
-**Launch with SteamVR** is off by default. To enable or disable it, start SteamVR, then check or clear **First-time setup > Launch with SteamVR** in Companion. SteamVR opens Companion on future starts. Optional features still require **Start tracking**. An update in the same folder keeps the setting. After moving the folder, open Companion from its new location and enable the option there.
+**Launch with SteamVR** is off by default. To enable or disable it, start SteamVR, then check or clear **Settings > Startup > Launch with SteamVR** in Companion. SteamVR opens Companion on future starts. Optional features still require **Start tracking**. An update in the same folder keeps the setting. After moving the folder, open Companion from its new location and enable the option there.
 
 ## Models, data, and source
 
@@ -92,7 +92,7 @@ The two bundled choices are **Developer tongue model** and **Mustachio**. Develo
 
 **Mustachio** is a separate, opt-in, highly experimental extension of the earlier developer model trained with one bearded and moustached wearer. Independent clean-shaven validation and broader wearer testing are pending; it may perform worse for some people. Its contrast processing cannot recover tongue detail completely hidden by hair.
 
-Quick refinement and Focused training extend the model selected under **Facial tracking > Lower-face tracking > Tongue model**. Copies made from Mustachio retain their experimental status through training, renaming, export, and import. Full dataset makes a new personal model instead. Updates keep personal/imported models and selections; verified obsolete bundled choices move to the new developer model. The incoming developer model uses an unused local number if a personal model occupies its number.
+Quick refinement and Focused training extend the model selected under **Facial tracking > Feature settings > Tongue settings > Tongue model**. Copies made from Mustachio retain their experimental status through training, renaming, export, and import. Full dataset makes a new personal model instead. Updates keep personal/imported models and selections; verified obsolete bundled choices move to the new developer model. The incoming developer model uses an unused local number if a personal model occupies its number.
 
 Personal camera captures, training arrays, saved headset addresses, and generated eye patches are not included in the release ZIP. The two approved bundled model pairs are included; raw recordings stay private. Share camera captures only with the wearer's permission. Maintainers can use the source-only [developer tongue training guide](DEVELOPER_TONGUE_TRAINING.md) to evaluate further candidates against independent captures before promoting them.
 
@@ -112,11 +112,17 @@ The Windows Hub is in [`qpro-hub/`](qpro-hub/), the optional VRCFaceTracking bac
 
 For help, share relevant **Activity** lines in the [community Discord](https://discord.gg/ghvuJTpRu4). The server is not owned by Fwooffy. This project is unaffiliated with Meta, Virtual Desktop, VRCFaceTracking, or VRChat.
 
-## Tongue training and native cheeks
+## Tongue training, filters and native cheeks
 
-On **Personalize**, **Tongue training/refinement** offers **16** Quick, **22** Focused and **58** Full tongue cards. These teach visibility, extension and direction. Current captures do not append camera-cheek cards or train cheek outputs. Historical combined recordings and imported models remain usable for their tongue data; preserve the originals.
+In **Personalize > Pose guide**, choose **Quick refinement**, **Focused poses** or **Full dataset**. Use **Previous** and **Next** to browse without recording. Mirrored examples match your own left and right. Side views show the bend of the tongue. Angled views show up or down movement. Keep your tongue centered for a straight up or down pose.
 
-On **Facial tracking > Lower-face tracking**, **Individual cheek puff (1/0)** and **Individual cheek suck (1/0)** adjust the streaming app's native signals. A clear leading side reaches full strength and the other stays at zero; deliberate two-sided expressions can move both. Off passes through the original values. **Start tracking** applies selected adjustments. **Stop tracking** returns to ordinary native forwarding. These controls need no cheek calibration or camera model.
+In the capture window, **Space** saves one still from both cameras. After the minimum count, **Enter** advances or finishes the last pose. **X** undoes a still, **B** returns to the previous pose, **K** skips a pose and **Q** stops safely. Skipping a required focused pose can prevent training.
+
+**Personalize** offers **16** Quick, **22** Focused and **58** Full tongue cards. Open **More capture options > Focused and full captures** for the two longer sets. After recording, select the completed dataset under **Recording to train** on the matching card and use its training button. These poses teach visibility, extension and direction. Current captures do not append camera-cheek cards or train cheek outputs. Historical combined recordings and imported models remain usable for their tongue data. Preserve the originals.
+
+**Filters > Eye smoothing** steadies direct gaze output. For direct output, open **Filters > Custom expression filters**, choose an expression group or individual expression, turn on **Enable this filter**, adjust the values and press **Apply filter**. The graph previews the selected filter on a sample movement, even before you enable it. Individual filters take priority over group settings. **Discard edits** cancels unsaved changes.
+
+On **Facial tracking > Feature settings > Cheek adjustment details**, **Individual cheek puff** and **Individual cheek suck** adjust the streaming app's native signals. A clear leading side reaches full strength and the other stays at zero; deliberate two-sided expressions can move both. Off passes through the original values. **Start tracking** applies selected adjustments. **Stop tracking** returns to ordinary native forwarding. These controls need no cheek calibration or camera model.
 
 Pupil image filtering can run on verified NVIDIA CUDA or AMD ROCm devices. Quality checks, contour geometry and smoothing remain on CPU. The CPU fallback reuses filtering work when an eye image repeats exactly. Frame cadence and pupil scoring still follow the chosen profile. Activity reports the backend and timings.
 

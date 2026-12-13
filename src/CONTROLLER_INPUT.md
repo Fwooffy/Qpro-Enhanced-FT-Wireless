@@ -77,8 +77,8 @@ does not uninstall the hands runtime components.
 ## Setup and use
 
 Controller switches, modes and the compatibility check are on the **Controllers**
-sidebar page, directly below **Facial tracking**. Optional installation stays on
-**First-time setup**. The bottom **Start tracking** / **Stop tracking** bar is
+sidebar page. **Controller setup** opens **Settings > Optional features >
+Hands setup and uninstall**. The bottom **Start tracking** / **Stop tracking** bar is
 shared across pages and controls optional features. Ordinary face and eye data continue to stream while Companion is open.
 
 ### Headset and VRChat settings
@@ -142,25 +142,24 @@ PC layout-family and live native-hook checks on an unfamiliar build.
 
 ### Install once, then start a session
 
-1. Install the normal **PC runtime** through the Hub. Close **SteamVR** and
+1. Install the **PC runtime** in **First-time setup > Prepare extra tracking** on the **Native + extra tracking** path. Close **SteamVR** and
    wait for it to exit before installing optional components.
-2. Open **First-time setup > Show optional tools and recovery > Optional features
-   > Show hands setup and uninstall**, then press
-   **Install hand/controller components**. The
-   optional download uses a dedicated Qpro Python environment and checks
-   official artifact hashes. It registers only Qpro's own add-on path and does
-   not edit global Python or `steamvr.vrsettings`. Repeat installation when the
-   Hub asks for a repair or update; it is not a step for every session.
+2. Open **Controllers > Controller setup**, then press
+   **Install hand/controller components**. The optional download uses a
+   dedicated Qpro Python environment and checks official artifact hashes.
+   It registers only Qpro's own add-on path and does not edit global Python
+   or `steamvr.vrsettings`. Repeat installation only when the Hub asks
+   you to repair or update these components.
 3. Reopen SteamVR through Virtual Desktop. Select **Virtual Desktop** as the
-   **Facial tracking > Your session > Streaming app**. On **Controllers**, press
+   **Facial tracking > Connection > Streaming app**. On **Controllers**, press
    **Check hand/controller compatibility**. This reads versions, current-user
    settings and the driver fingerprint; it does not attach or start a Frida
    helper. A preflight pass does not validate native hooks. An unfamiliar version
    still needs the startup layout and routing checks to pass; reinstalling cannot
    repair an unsupported layout. Thumb-rest sensor admission is checked
    separately on start.
-4. Turn on **Experimental hands + controllers** and press **Start tracking**.
-   Leave **Experimental Touch Pro thumb-rest input** off for the first finger
+4. Turn on **Hands + controllers** and press **Start tracking**.
+   Leave **Touch Pro thumb-rest input** off for the first finger
    check. Other Qpro features can remain off. Hands + controllers alone does
    not require VRCFaceTracking's face module.
 5. Wear the headset, hold the controllers and move individual fingers where the
@@ -194,8 +193,8 @@ PC layout-family and live native-hook checks on an unfamiliar build.
   stopped, then stop Qpro before retrying. Helper startup is not optical
   readiness, and `HANDS_READY` for one side does not verify both hands.
 
-**Thumb-rest input is separate.** Enable **Experimental Touch Pro thumb-rest
-input** only after checking its firmware compatibility, then choose a
+**Thumb-rest input is separate.** Turn on **Touch Pro thumb-rest input**.
+Qpro checks the sensors when you start tracking. Choose
 **Thumb-rest mode** and **Apply mode to**: **Left (L)**, **Right (R)** or **Both**.
 The side selection applies only to extra thumb-rest inputs; normal controller
 inputs and optical fingers remain available on both sides. Trackpad follows
@@ -221,7 +220,7 @@ return to neutral on Stop, stale input or an unselected side.
 
 The add-on installer extends the installed Valve dashboard default with a
 separate thumb-rest scroll source while retaining its ordinary controls. Turn
-on **Experimental Touch Pro thumb-rest input**, select **Swipe**, choose the
+on **Touch Pro thumb-rest input**, select **Swipe**, choose the
 controller side and press **Start tracking**. The dedicated source scrolls only
 in Swipe mode during tracking; it is neutral in other modes and after Stop.
 Keep both controllers awake during the initial thumb-rest check, even with
@@ -276,7 +275,7 @@ The read-only sensor helper has a bounded connection lifetime. Stale or invalid
 packets clear custom controller output; mouse mode releases its pressed button.
 The controller add-on keeps ordinary controller identity and forwards the
 original controller operations. SteamVR can cache its custom input profile.
-To restore the normal profile, close SteamVR, press **Uninstall controller
+To restore the normal profile, close SteamVR, open **Controllers > Controller setup** and press **Uninstall controller
 add-on**, then reopen SteamVR. Uninstall keeps a recovery copy.
 
 If hand restoration is not confirmed, keep the Hub open until its workers exit,
