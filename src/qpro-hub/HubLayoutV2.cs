@@ -934,10 +934,6 @@ internal sealed partial class HubForm
         personalLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         personalLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         personalizationPage.Controls.Add(personalLayout);
-        var personalIntro = Card(); personalIntro.Dock = DockStyle.Top;
-        personalIntro.Controls.Add(SectionTitle("Capture and train", HubIcon.Sliders));
-        personalIntro.Controls.Add(Info("Start with Quick refinement to fit the selected tongue model to your face and headset position. Record the guided poses, then train a separate personal copy."));
-        personalLayout.Controls.Add(personalIntro);
         _trainingProgressContainer.Dock = DockStyle.Top;
         _trainingProgressContainer.AutoSize = true;
         _trainingProgressContainer.ColumnCount = 1;
@@ -951,10 +947,11 @@ internal sealed partial class HubForm
         var choices = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 1, Margin = Padding.Empty };
         choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (var row = 0; row < 3; row++) choices.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        choices.Controls.Add(WorkflowCard("Quick refinement · 15–30 min · Recommended", "Start here to fit the selected tongue model to your face. Follow the guided tongue poses, then train a separate personalized copy.", _quickDatasets, _quickQueueStatus, _quickRecordedDatasets,
+        choices.Controls.Add(WorkflowCard("Quick refinement · 15–30 min", "Record guided tongue poses, then train a personal copy of the selected model.", _quickDatasets, _quickQueueStatus, _quickRecordedDatasets,
             ActionButton("1. Record refinement", async (_, _) => await ConfirmCaptureAsync(TongueDatasetKind.Quick)), ActionButton("2. Train personalized copy", async (_, _) => await TrainTongueAsync(TongueDatasetKind.Quick)),
             ActionButton("Delete selected dataset…", (_, _) => DeleteRecordedDataset(TongueDatasetKind.Quick))), 0, 0);
         personalLayout.Controls.Add(choices);
+        personalLayout.Controls.Add(BuildPoseGuide());
         var alternativeCaptures = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Margin = Padding.Empty };
         alternativeCaptures.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -977,7 +974,7 @@ internal sealed partial class HubForm
         manager.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         manager.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var managerTitle = SectionTitle("Models on this PC", HubIcon.Models);
-        var managerIntro = Info("Manage bundled models and personal refinements. Import or export .qptonguemodel packages.");
+        var managerIntro = Info("Import and export models as .qptonguemodel files.");
         manager.Controls.Add(managerTitle, 0, 0);
         manager.Controls.Add(managerIntro, 0, 1);
         var modelWorkspace = new BufferedTableLayoutPanel { Dock = DockStyle.Fill,
