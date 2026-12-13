@@ -67,10 +67,10 @@ internal sealed partial class HubForm
         else
         {
             script = "Install-QproRocm.ps1";
-            if (!AmdInstallEligible) return "No eligible discrete AMD GPU is detected. Use First-time setup to check compatibility.";
+            if (!AmdInstallEligible) return "No eligible discrete AMD GPU is detected. Check Settings > Optional features > AMD setup.";
             bool legacy = item.Kind == HubComponentKind.LegacyRocm;
             if (!HubRocmOsPolicy.CanInstall(Environment.OSVersion.Version.Build, _experimentalWindows10Rocm.Checked, legacy))
-                return "This Windows version requires the compatible ROCm option in First-time setup.";
+                return "This Windows version requires the compatible ROCm option in Settings > Optional features > AMD setup.";
             args.AddRange(["-Update", "-RocmStorageRoot", Path.GetDirectoryName(item.EnvironmentRoot)!]);
             if (legacy) args.Add("-UseLegacyRocm");
             args.AddRange(HubRocmOsPolicy.InstallArguments(Environment.OSVersion.Version.Build, _experimentalWindows10Rocm.Checked));

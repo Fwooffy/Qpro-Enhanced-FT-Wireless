@@ -33,7 +33,7 @@ internal static class HubComponentUpdates
                     "Update Qpro's private Python libraries to this release's requirements, then verify imports. Other Python installations are untouched.", recipes["runtimeRecipe"], shared));
         }
         if (customRocm)
-            notes.Add("QPRO_ROCM_HOME selects custom storage. Use First-time setup to maintain it, or clear the override before component maintenance.");
+            notes.Add("QPRO_ROCM_HOME selects custom storage. Use Settings > Optional features > AMD setup to maintain it, or clear the override before component maintenance.");
         else
         {
             string indexPath = Path.Combine(qpro, "r", "rocm-runtimes.json");
@@ -48,12 +48,12 @@ internal static class HubComponentUpdates
                     if (environment is null)
                     {
                         if (index.RootElement.TryGetProperty(field, out _))
-                            notes.Add(name + ": the saved environment path is invalid. Use First-time setup to repair its registration.");
+                            notes.Add(name + ": the saved environment path is invalid. Use Settings > Optional features > AMD setup to repair its registration.");
                         return;
                     }
                     if (!IsOwnedRocmEnvironment(environment))
                     {
-                        notes.Add(name + ": the registered environment could not be confirmed as Qpro-owned. Use First-time setup to repair it.");
+                        notes.Add(name + ": the registered environment could not be confirmed as Qpro-owned. Use Settings > Optional features > AMD setup to repair it.");
                         return;
                     }
                     string python = Path.Combine(environment, "Scripts", "python.exe");
