@@ -331,8 +331,9 @@ internal sealed partial class HubForm
         // Model selection precedes the opt-in output switches. It must remain
         // usable when all camera features are off on a fresh Hub launch.
         _tongueModels.Enabled = sessionEditable;
-        _fps.Enabled = (_tongue.Checked || _pupil.Checked) && sessionEditable;
-        _processingProfile.Enabled = _pupil.Checked && sessionEditable;
+        bool cameraSettingsEditable = (_tongue.Checked || _pupil.Checked) && sessionEditable;
+        _fps.Enabled = cameraSettingsEditable;
+        _processingProfile.Enabled = cameraSettingsEditable;
         _pupilSensitivity.Enabled = _pupil.Checked && sessionEditable;
         _cameraPreview.Enabled = sessionEditable;
         _connectionMode.Enabled = !_setupActionRunning && !_utilityActionRunning &&

@@ -16,7 +16,7 @@ internal static class ProcessingProfileTests
             var field = (ComboBox)typeof(HubForm).GetField("_processingProfile", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
             var original = form.CaptureLiveOptions();
             Check(original.ProcessingProfile == "responsive", "new setup preserves existing cadence");
-            Check(!field.Enabled, "profile is disabled without pupil processing");
+            Check(!field.Enabled, "profile is disabled when both camera features are off");
             foreach (var profile in HubProcessingProfile.Choices)
             {
                 form.ApplyLiveOptions(original with { Pupil = true, ProcessingProfile = profile.Id });
@@ -45,7 +45,9 @@ internal static class ProcessingProfileTests
             form.ApplyLiveOptions(original with { ProcessingProfile = "future-mode" });
             Check(form.CaptureLiveOptions().ProcessingProfile == "responsive", "unknown saved choices preserve default cadence");
             form.ApplyLiveOptions(original with { Pupil = false, ProcessingProfile = "balanced" });
-            Check(!field.Enabled && form.CaptureLiveOptions().ProcessingProfile == "balanced", "disabled pupil setting retains next-session choice");
+            Check(!field.Enabled && form.CaptureLiveOptions().ProcessingProfile == "balanced", "idle camera settings retain the next-session choice");
+            form.ApplyLiveOptions(original with { Tongue = true, Pupil = false, ProcessingProfile = "low-cpu" });
+            Check(field.Enabled && form.CaptureLiveOptions().ProcessingProfile == "low-cpu", "tongue-only tracking exposes the CPU profile");
 
             form.ApplyLiveOptions(original);
             var adjustments = new[] { "_eyebrowBoost", "_individualCheekPuff", "_individualCheekSuck" }

@@ -76,7 +76,8 @@ class TongueModelPreviewInputTests(unittest.TestCase):
               mock.patch("tongue_model_preview._prepare_inference_model"),
               mock.patch.object(torch, "get_num_threads") as read_threads,
               mock.patch.object(torch, "set_num_threads") as set_threads):
-            LiveTongueModelPreview("gate.pt", cpu_thread_limit=2)
+            preview = LiveTongueModelPreview("gate.pt", cpu_thread_limit=2, skip_retracted_direction=True)
+            self.assertFalse(preview._skip_retracted_direction)
             read_threads.assert_not_called()
             set_threads.assert_not_called()
 
@@ -231,6 +232,85 @@ class _SequenceModel(torch.nn.Module):
 
     def forward(self, inputs):
         return torch.tensor([next(self.rows)], device=inputs.device)
+
+
+class RetractedDirectionTests(unittest.TestCase):
+    strip = np.zeros((400, 800), np.uint8)
+    hidden = (.04, .9, -.9)
+
+    def preview(self, gates, *, skip=True, mode="weighted", smoothing=.35):
+        checkpoint = {"targetNames": ["visibility", "extension", "horizontal"],
+                      "imageSize": 32, "modelState": {},
+                      "visibilityGate": {"threshold": .5, "cameraWeight": .6}}
+        gate = _SequenceModel(gates)
+        direction = _RecordingModel()
+        with (mock.patch("tongue_model_preview.load_model_checkpoint", return_value=checkpoint),
+              mock.patch("tongue_model_preview.create_model", side_effect=[gate, direction])):
+            result = LiveTongueModelPreview(
+                "gate.pt", "cpu", "direction.pt", visibility_mode=mode,
+                skip_retracted_direction=skip, smoothing=smoothing,
+            )
+        return result, direction
+
+    def frame(self, preview, index, native=.03, age_ms=0):
+        at = 1 + index / 24
+        now_ns = round(at * 1e9)
+        sample = None if native is None else {
+            "arrivalMonotonicNs": now_ns - int(age_ms * 1e6),
+            "values": [native], "faceFlags": 1,
+        }
+        with mock.patch("tongue_model_preview.time.monotonic_ns", return_value=now_ns):
+            return preview.predict(self.strip, sample, ["TongueOut"], sampled_at=at)
+
+    def test_only_direction_sleeps_and_the_first_possible_tip_runs_both(self):
+        for mode in ("weighted", "agreement"):
+            with self.subTest(mode=mode):
+                gate = [self.hidden] * 6 + [(.14, .75, -.8), (.96, .8, -.9)]
+                preview, direction = self.preview(gate, mode=mode, smoothing=1)
+                for i in range(6):
+                    result = self.frame(preview, i)
+                    self.assertFalse(result.visible)
+                self.assertEqual(len(direction.inputs), 3)
+                np.testing.assert_array_equal(result.values[1:], [0, 0])
+                tip = self.frame(preview, 6)
+                self.assertEqual(len(direction.inputs), 4)
+                self.assertAlmostEqual(tip.values[0], .14)
+                out = self.frame(preview, 7, native=.9)
+                self.assertTrue(out.visible)
+                np.testing.assert_allclose(out.values, [.96, .4, .2])
+
+    def test_retraction_does_not_change_gate_history_or_blend_stale_motion_into_return(self):
+        gates = [(.99, .1, -.7)] + [self.hidden] * 8 + [(.98, .4, .7)] * 5
+        for smoothing in (.12, .35, 1.0):
+            standard, _ = self.preview(gates, skip=False, smoothing=smoothing)
+            budget, direction = self.preview(gates, smoothing=smoothing)
+            for i, (native, *_) in enumerate(gates):
+                expected = self.frame(standard, i, native)
+                actual = self.frame(budget, i, native)
+                self.assertEqual(actual.visible, expected.visible)
+                self.assertEqual(actual.fused_visibility, expected.fused_visibility)
+                self.assertEqual(actual.mouth_evidence, expected.mouth_evidence)
+                self.assertEqual(actual.values[0], expected.values[0])
+                if i == 9:
+                    np.testing.assert_allclose(actual.values[1:], [.4, .2])
+            self.assertLess(len(direction.inputs), len(gates))
+
+    def test_no_saving_work_for_ambiguous_or_missing_evidence(self):
+        for case in ("unavailable", "stale", "weak native tip", "gap", "reset", "mode switch",
+                     "camera", "native", "default"):
+            with self.subTest(case=case):
+                mode = case if case in ("camera", "native") else "weighted"
+                preview, direction = self.preview([self.hidden] * 4, mode=mode, skip=case != "default")
+                for i in range(3):
+                    self.frame(preview, i)
+                if case == "mode switch":
+                    preview.visibility_mode = "agreement"
+                elif case == "reset":
+                    preview.reset_temporal_state()
+                self.frame(preview, 15 if case == "gap" else 3,
+                           native={"unavailable": None, "weak native tip": .15}.get(case, .03),
+                           age_ms=301 if case == "stale" else 0)
+                self.assertEqual(len(direction.inputs), 4)
 
 
 class LegacyCombinedTonguePreviewTests(unittest.TestCase):

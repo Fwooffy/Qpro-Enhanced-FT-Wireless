@@ -193,12 +193,12 @@ def vrcft_tongue_values(
     prediction: "TonguePrediction", target_names: list[str]
 ) -> np.ndarray:
     """Map ten model heads to VRCFT's twelve detailed tongue expressions."""
+    if not prediction.visible:
+        return np.zeros(12, dtype=np.float32)
     values = {
         name: float(prediction.values[index])
         for index, name in enumerate(target_names)
     }
-    if not prediction.visible:
-        return np.zeros(12, dtype=np.float32)
     # Clip related channels together instead of dispatching one NumPy
     # operation per scalar. Float64 keeps the original Python-float math;
     # conversion to the wire's float32 values still happens at the end.
@@ -476,8 +476,12 @@ class TongueMotionFilter:
         ])
         self._values: np.ndarray | None = None
         self._updated_at: float | None = None
+        self._motion_pending = False
 
-    def update(self, values: np.ndarray, now: float, *, confirmed_retraction: bool = False) -> np.ndarray:
+    def update(
+        self, values: np.ndarray, now: float, *,
+        confirmed_retraction: bool = False, motion_available: bool = True,
+    ) -> np.ndarray:
         values = np.asarray(values, dtype=np.float32)
         if values.shape != self._motion.shape or not np.all(np.isfinite(values)):
             raise ValueError("Tongue model returned invalid expression values")
@@ -492,6 +496,13 @@ class TongueMotionFilter:
             elapsed = min(max(now - self._updated_at, 0.001), 0.10)
             alpha = 1.0 - np.power(1.0 - alpha, elapsed * 24.0)
             self._values += alpha * (values - self._values)
+        # A skipped direction has no measurement. Reacquire from the first
+        # real pose instead of blending in a stale or assumed direction.
+        if not motion_available:
+            self._values[self._motion] = 0.
+        elif self._motion_pending:
+            self._values[self._motion] = values[self._motion]
+        self._motion_pending = not motion_available
         if confirmed_retraction and self._visibility_index is not None:
             # Old visibility must not re-admit the pose on the next uncertain
             # frame. Only visibility snaps; the output still slews to zero.
@@ -511,6 +522,7 @@ class LiveTongueModelPreview:
         camera_weight: float | None = None,
         *,
         cpu_thread_limit: int | None = None,
+        skip_retracted_direction: bool = False,
     ) -> None:
         self.checkpoint_path = Path(checkpoint_path).resolve()
         device_name = validated_torch_device_name(torch, device_name)
@@ -571,6 +583,9 @@ class LiveTongueModelPreview:
         self._visibility_hold = TongueVisibilityHold()
         self._last_prediction_at: float | None = None
         self._last_visibility_mode = visibility_mode
+        # A scalar probe would synchronize the GPU between the two branches.
+        self._skip_retracted_direction = skip_retracted_direction and self.device.type == "cpu"
+        self._retracted = False
 
     def reset_temporal_state(self) -> None:
         """Discard expired or rejected frame history before accepting another pose."""
@@ -578,6 +593,23 @@ class LiveTongueModelPreview:
         self._visibility_hold = TongueVisibilityHold(self._visibility_hold.hold_seconds)
         self._last_prediction_at = None
         self._last_visibility_mode = self.visibility_mode
+        self._retracted = False
+
+    def _still_retracted(
+        self, gate: torch.Tensor, sample: dict[str, object] | None, names: list[str],
+        frame_at: float,
+    ) -> bool:
+        """Only save direction work after a sustained, two-source retraction."""
+        if (not self._retracted or self.visibility_mode != self._last_visibility_mode
+                or self._last_prediction_at is None
+                or not 0 <= frame_at - self._last_prediction_at <= TONGUE_MAX_PIPELINE_MS / 1000
+                or not 0 < self.threshold <= 1 or not 0 <= self.camera_weight <= 1):
+            return False
+        cutoff = self.threshold * .25
+        if not 0 <= gate[self.target_names.index("visibility")].item() <= cutoff:
+            return False
+        native, status = _native_tongue_reference(sample, names, time.monotonic_ns())
+        return status == "available" and 0 <= native <= cutoff
 
     def _inputs(
         self, strip: np.ndarray, image_size: int, preprocessing: str = "raw-v1"
@@ -626,7 +658,14 @@ class LiveTongueModelPreview:
         preprocess_ms = (time.perf_counter() - started) * 1000.0
         with torch.inference_mode():
             model_values = self.model(inputs)[0]
-            if self.direction_model is not None:
+            skip_direction = (
+                self.direction_model is not None and self._skip_retracted_direction
+                and self._still_retracted(
+                    model_values, factory_sample, factory_names,
+                    started if sampled_at is None else sampled_at,
+                )
+            )
+            if self.direction_model is not None and not skip_direction:
                 if (
                     self.direction_image_size == self.image_size
                     and self.direction_input_preprocessing == self.input_preprocessing
@@ -679,7 +718,10 @@ class LiveTongueModelPreview:
             and values[visibility_index] <= absence_cutoff
         )
         confirmed = self._visibility_hold.confirm_retraction(corroborated_absence, frame_at)
-        smoothed = self._motion_filter.update(values, frame_at, confirmed_retraction=confirmed)
+        self._retracted = confirmed
+        smoothed = self._motion_filter.update(
+            values, frame_at, confirmed_retraction=confirmed, motion_available=not skip_direction,
+        )
         visibility = float(smoothed[visibility_index])
         if self.visibility_mode == "camera":
             fused = visibility

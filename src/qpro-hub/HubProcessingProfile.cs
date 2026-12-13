@@ -5,8 +5,8 @@ internal sealed record HubProcessingProfile(string Id, string Label, string Guid
     internal static readonly HubProcessingProfile[] Choices =
     [
         new("responsive", "Responsive (default)", "Tongue and pupils process the newest camera frames at the selected camera FPS cap. This preserves the existing tracking cadence."),
-        new("balanced", "Balanced", "Tongue keeps the selected camera cadence. Pupils process up to 12 pairs per second, reducing pupil work with slower pupil response and warm-up."),
-        new("low-cpu", "Low CPU", "Tongue keeps the selected camera cadence. Pupils process up to 8 pairs per second, reducing pupil work further with slower pupil response and warm-up.")
+        new("balanced", "Balanced", "On CPU, tongue tracking uses up to four threads by default. Pupils process up to 12 pairs per second."),
+        new("low-cpu", "Low CPU", "On CPU, tongue tracking uses up to two threads by default and skips direction calculations while the tongue is confirmed inside. Pupils process up to 8 pairs per second.")
     ];
 
     internal static HubProcessingProfile FromSavedId(string? id) =>

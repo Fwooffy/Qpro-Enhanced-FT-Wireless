@@ -172,7 +172,12 @@ class ReceiverTongueStartupTests(unittest.TestCase):
         self.assertFalse(stats.add(b"frame-a"))
         self.assertEqual(stats.suspected_replays, 1)
 
-    def test_tongue_preview_does_not_access_unused_pilot_model(self):
+    def test_only_low_cpu_allows_deferring_retracted_direction(self):
+        for profile in ("low-cpu", "balanced", "responsive"):
+            with self.subTest(profile=profile):
+                self.assertEqual(self.start_tongue_preview(profile)["skip_retracted_direction"], profile == "low-cpu")
+
+    def start_tongue_preview(self, profile):
         model = Path("models/qpro-stereo-tongue-v1.pt").resolve()
         arguments = [
             "receiver.py",
@@ -180,12 +185,14 @@ class ReceiverTongueStartupTests(unittest.TestCase):
             str(model),
             "--tongue-model-device",
             "cpu",
+            "--tracking-profile",
+            profile,
         ]
         with (
             mock.patch.object(sys, "argv", arguments),
             mock.patch.object(receiver, "start_mjpeg_server", return_value=_FakeServer()),
             mock.patch.object(receiver, "LabelSidecarRecorder", _FakeLabels),
-            mock.patch.object(tongue_model_preview, "LiveTongueModelPreview", _FakeTonguePreview),
+            mock.patch.object(tongue_model_preview, "LiveTongueModelPreview", side_effect=_FakeTonguePreview) as preview,
             mock.patch.object(receiver.threading.Thread, "start", return_value=None),
             mock.patch.object(receiver.cv2, "namedWindow"),
             mock.patch.object(receiver.cv2, "resizeWindow"),
@@ -195,6 +202,7 @@ class ReceiverTongueStartupTests(unittest.TestCase):
         ):
             with self.assertRaises(KeyboardInterrupt):
                 receiver.main()
+            return preview.call_args.kwargs
 
 
 if __name__ == "__main__":

@@ -949,6 +949,7 @@ def main() -> int:
                 smoothing=1.0 - 0.88 * (arguments.tongue_smoothing / 100.0),
                 visibility_mode=arguments.tongue_visibility_mode,
                 cpu_thread_limit=tracking_budget.tongue_cpu_threads,
+                skip_retracted_direction=tracking_budget.profile == "low-cpu",
             )
             tongue_broadcaster = TongueBroadcaster(enabled=arguments.tongue_output)
             tongue_inference_worker = TongueInferenceWorker(
