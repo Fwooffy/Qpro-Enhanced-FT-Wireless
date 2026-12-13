@@ -325,21 +325,39 @@ internal sealed partial class HubForm
         }
     }
 
-    private async Task RunSetupStepAsync(string label, string script, string completed, string next, params string[] args)
+    private Task<bool> RunSetupStepAsync(string label, string script, string completed, string next, params string[] args) =>
+        RunSetupStepCoreAsync(label, script, completed, next, true, args);
+
+    private async Task<bool> RunSetupStepCoreAsync(string label, string script, string completed, string next, bool showCompletion, params string[] args)
     {
-        if (!SetupCommandsAvailable || !TryBeginSetupProgress(label)) return;
+        if (!SetupCommandsAvailable || !TryBeginSetupProgress(label)) return false;
         var succeeded = false;
+        var cancelled = false;
         try { succeeded = await RunSetupCommandAsync(label, script, args); }
+        catch (OperationCanceledException)
+        {
+            cancelled = true;
+            AppendLog(label + " cancelled. No following setup step will run.");
+        }
         catch (Exception error) { ShowWorkflowFailure(label, error); }
         finally
         {
             if (script.Equals("Install-QproRocm.ps1", StringComparison.OrdinalIgnoreCase)) _rocmInstallRunning = false;
             FinishSetupProgress(succeeded, label);
         }
-        if (!succeeded || _previewOnly) return;
+        if (cancelled && !IsDisposed && !Disposing)
+        {
+            _setupProgressStatus.Text = label + " cancelled. You can retry when ready.";
+            _setupProgressStatus.ForeColor = Muted;
+        }
+        if (!succeeded || _previewOnly) return succeeded;
         UpdateSetupStepStyles();
-        PlaySfx("succeed.wav");
-        MessageBox.Show(this, completed + "\n\n" + next, "Setup step complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (showCompletion)
+        {
+            PlaySfx("succeed.wav");
+            MessageBox.Show(this, completed + "\n\n" + next, "Setup step complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        return true;
     }
 
     private async Task PrepareGazeAsync()
@@ -451,6 +469,7 @@ internal sealed partial class HubForm
         enabled &= !_closingInProgress && !_starting && !_stopping && !_trackingCleanupPending && !_gazeRecoveryRunning &&
             !_setupActionRunning && !_utilityActionRunning && !_datasetOperationBusy && !LiveTrackingRunning;
         _setupRuntimeButton.Enabled = enabled;
+        _setupGpuType.Enabled = enabled;
         UpdateRuntimeRecoveryButtons(enabled);
         _setupGazeButton.Enabled = enabled && !HasActiveMagiskGaze;
         _recoverGazeButton.Enabled = enabled && !_gazeRecoveryRunning;

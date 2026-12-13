@@ -139,49 +139,51 @@ internal sealed partial class HubForm
             finally { _pairingCode.Clear(); }
         };
         _disableWirelessButton.Click += async (_, _) => { await RunConnectionStepAsync("Disable wireless ADB", "Disable-QproWireless.ps1"); };
-        _setupAmdButton.Click += async (_, _) =>
-        {
-            if (_previewOnly || UtilityActionIsBusy()) return;
-            if (!BackendReady())
-            {
-                MessageBox.Show(this, "Install the PC runtime first, then install AMD ROCm.", "PC runtime needed");
-                return;
-            }
-            if (!AmdInstallEligible)
-            {
-                var reason = _amdGpuSupported
-                    ? HubRocmOsPolicy.BlockedReason(Environment.OSVersion.Version.Build, _experimentalWindows10Rocm.Checked)
-                    : "AMD ROCm requires an eligible discrete Radeon GPU. On an NVIDIA-only PC, use Install runtime for NVIDIA CUDA; integrated graphics cannot use this ROCm setup.";
-                MessageBox.Show(this, reason, "ROCm setup unavailable", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            var windows10Notice = HubRocmOsPolicy.IsWindows10OptInEligible(Environment.OSVersion.Version.Build)
-                ? "Windows 10 support is experimental and is outside AMD's supported Windows configuration. Setup may fail with your card or driver. Your current PC runtime remains available.\n\n"
-                : "";
-            if (MessageBox.Show(this,
-                    windows10Notice + $"Install ROCm {HubRocmRuntime.InstallVersion} for Qpro's experimental AMD acceleration. The download is large. Setup tests GPU training and model inference before enabling the new runtime. Existing verified ROCm runtimes stay available if those checks fail; Qpro can also use its PC runtime.\n\nInstall ROCm {HubRocmRuntime.InstallVersion} on this PC?",
-                    $"Install ROCm {HubRocmRuntime.InstallVersion}", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
-                    MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-                return;
-            _rocmInstallRunning = true;
-            _experimentalWindows10Rocm.Enabled = false;
-            try
-            {
-                await RunSetupStepAsync($"AMD ROCm {HubRocmRuntime.InstallVersion} setup", "Install-QproRocm.ps1",
-                    $"ROCm {HubRocmRuntime.InstallVersion} passed its GPU checks. Tongue inference and training will use it automatically.",
-                    "You can now start tracking or train a personal model.",
-                    HubRocmOsPolicy.InstallArguments(Environment.OSVersion.Version.Build, _experimentalWindows10Rocm.Checked));
-            }
-            finally
-            {
-                _rocmInstallRunning = false;
-                _experimentalWindows10Rocm.Enabled = !_setupActionRunning;
-                UpdateSetupStepStyles();
-            }
-        };
+        _setupAmdButton.Click += async (_, _) => await InstallAmdRuntimeAsync();
         UpdateConnectionModeUi();
         SetSetupButtonsEnabled(true);
         if (!_previewOnly) _ = DetectAmdGpuAsync();
+    }
+
+    private async Task InstallAmdRuntimeAsync(bool runtimeJustVerified = false, bool confirm = true)
+    {
+        if (!SetupCommandsAvailable || UtilityActionIsBusy()) return;
+        if (!runtimeJustVerified && !BackendReady())
+        {
+            MessageBox.Show(this, "Install the PC runtime first, then install AMD ROCm.", "PC runtime needed");
+            return;
+        }
+        if (!AmdInstallEligible)
+        {
+            var reason = _amdGpuSupported
+                ? HubRocmOsPolicy.BlockedReason(Environment.OSVersion.Version.Build, _experimentalWindows10Rocm.Checked)
+                : "AMD ROCm requires an eligible discrete Radeon GPU. On an NVIDIA-only PC, use Install runtime for NVIDIA CUDA; integrated graphics cannot use this ROCm setup.";
+            MessageBox.Show(this, reason, "ROCm setup unavailable", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var windows10Notice = HubRocmOsPolicy.IsWindows10OptInEligible(Environment.OSVersion.Version.Build)
+            ? "Windows 10 support is experimental and is outside AMD's supported Windows configuration. Setup may fail with your card or driver. Your current PC runtime remains available.\n\n"
+            : "";
+        if (confirm && MessageBox.Show(this,
+                windows10Notice + $"Install ROCm {HubRocmRuntime.InstallVersion} for Qpro's experimental AMD acceleration. The download is large. Setup tests GPU training and model inference before enabling the new runtime. Existing verified ROCm runtimes stay available if those checks fail; Qpro can also use its PC runtime.\n\nInstall ROCm {HubRocmRuntime.InstallVersion} on this PC?",
+                $"Install ROCm {HubRocmRuntime.InstallVersion}", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            return;
+        _rocmInstallRunning = true;
+        _experimentalWindows10Rocm.Enabled = false;
+        try
+        {
+            await RunSetupStepAsync($"AMD ROCm {HubRocmRuntime.InstallVersion} setup", "Install-QproRocm.ps1",
+                $"ROCm {HubRocmRuntime.InstallVersion} passed its GPU checks. Tongue inference and training will use it automatically.",
+                "You can now start tracking or train a personal model.",
+                HubRocmOsPolicy.InstallArguments(Environment.OSVersion.Version.Build, _experimentalWindows10Rocm.Checked));
+        }
+        finally
+        {
+            _rocmInstallRunning = false;
+            _experimentalWindows10Rocm.Enabled = !_setupActionRunning;
+            UpdateSetupStepStyles();
+        }
     }
 
     private void UpdateConnectionModeUi()
