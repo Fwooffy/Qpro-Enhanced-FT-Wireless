@@ -328,6 +328,7 @@ internal sealed partial class HubForm
             !_starting && !_stopping && !_trackingCleanupPending && !_closingInProgress;
         _individualCheekPuff.Enabled = _individualCheekSuck.Enabled = _eyebrowBoost.Enabled = adjustmentsEditable;
         _eyebrowSensitivity.Enabled = adjustmentsEditable && _eyebrowBoost.Checked;
+        _eyeSmoothing.Enabled = !BackupSelected && !_faceRouteChanging && !_closingInProgress;
         // Model selection precedes the opt-in output switches. It must remain
         // usable when all camera features are off on a fresh Hub launch.
         _tongueModels.Enabled = sessionEditable;

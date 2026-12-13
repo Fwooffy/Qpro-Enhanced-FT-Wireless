@@ -70,6 +70,8 @@ internal sealed partial class HubForm
                 }
             }));
             _nativeIdleFeed = feed;
+            UpdateDirectEyeSmoothing();
+            UpdateDirectTrackingFilters();
             _nativeIdleSteam = steam;
             if (steam && _nativeCaptureLabels) feed.SetCaptureLabels(true);
             _ = ObserveNativeIdleAsync(feed);

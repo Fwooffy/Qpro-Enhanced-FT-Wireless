@@ -35,6 +35,8 @@ internal sealed partial class HubForm
         {
             if (current is not null) ShowDirectSessionStatus(current, status);
         }));
+        UpdateDirectEyeSmoothing();
+        UpdateDirectTrackingFilters();
         if (!WorkerTrackingSelected)
             SetStatus(_runStatus, StatusKind.Warning, "Waiting for VRChat face output");
         _ = ObserveDirectTrackingAsync(current);

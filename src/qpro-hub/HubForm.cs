@@ -331,6 +331,7 @@ internal sealed partial class HubForm : Form
         };
 
         SetStatus(_directVrchatStatus, StatusKind.Neutral, "VRChat connection not checked");
+        ConfigureEyeSmoothing();
         using (new HubLayoutConstructionScope()) Controls.Add(BuildLayout());
         InitializeTrackingHealthUi();
         InitializeTrackingSourceUi();
