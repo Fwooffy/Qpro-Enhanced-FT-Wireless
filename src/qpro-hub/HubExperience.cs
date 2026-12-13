@@ -82,11 +82,6 @@ internal sealed partial class HubForm
         card.Controls.Add(_actionNext);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
         actions.Controls.Add(ActionButton("Copy diagnostics", (_, _) => CopyDiagnostics()));
-        actions.Controls.Add(ActionButton("Save log…", (_, _) => SaveDiagnostics()));
-        _activityExportHint = Info("");
-        _activityExportHint.Visible = false;
-        _activityExportHint.Margin = new Padding(8, 14, 12, 4);
-        actions.Controls.Add(_activityExportHint);
         var restoreLegacy = ActionButton(StockRestoreTitle, async (sender, _) =>
         {
             await RestoreStockVrcftAsync();
@@ -96,6 +91,11 @@ internal sealed partial class HubForm
         restoreLegacy.AccessibleDescription = "Remove a legacy Qpro face module and recover saved source modules.";
         restoreLegacy.Visible = false;
         actions.Controls.Add(restoreLegacy);
+        actions.Controls.Add(ActionButton("Save log…", (_, _) => SaveDiagnostics()));
+        _activityExportHint = Info("");
+        _activityExportHint.Visible = false;
+        _activityExportHint.Margin = new Padding(8, 14, 12, 4);
+        actions.Controls.Add(_activityExportHint);
         card.Controls.Add(actions);
         card.VisibleChanged += (_, _) =>
         {
@@ -172,13 +172,14 @@ internal sealed partial class HubForm
             ("tongue", selection.Tongue), ("pupils", selection.Pupils), ("eyebrow adjustment", selection.Brows),
             ("individual cheek puff", selection.CheekPuff), ("individual cheek suck", selection.CheekSuck),
         }.Where(output => output.Selected).Select(output => output.Name).ToArray();
+        var route = BackupSelected ? "VRCFaceTracking backup" : DirectSelected ? "Direct to VRChat" : "No output selected";
         var vrchatState = _directVrchatStatus.Text.TrimStart('○', '●', ' ');
         var vrchatDetail = _directVrchatStatus.AccessibleDescription;
         if (!string.IsNullOrWhiteSpace(vrchatDetail) && vrchatDetail != vrchatState) vrchatState += "\n" + vrchatDetail;
         var text = $"{ProductDisplayName} V{AppVersion}\nWindows build: {Environment.OSVersion.Version.Build}\n" +
             $"Face source: {_trackingSourceLive.Text}\n\n{_actionSeverity.Text}: {_actionTitle.Text}\n{_actionDetail.Text}\n{_actionNext.Text}\n\n" +
             _compatibilityDiagnostic + "\n\nTRACKING HEALTH\n" + _trackingHealth.DiagnosticText() +
-            "\n\nVRCHAT OSC\n" + vrchatState + "\nNative face and eyes are automatic.\nSelected face adjustments: " +
+            "\n\nVRCHAT OSC\nOutput: " + route + "\n" + vrchatState + "\nSelected face adjustments: " +
             (outputs.Length == 0 ? "none" : string.Join(", ", outputs)) +
             "\n\nSHARING\nCommon personal paths and connection identifiers are hidden. Review the log before posting.\n\nACTIVITY\n" + ActivityDiagnosticText();
         return HubDiagnosticPrivacy.Sanitize(text, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
