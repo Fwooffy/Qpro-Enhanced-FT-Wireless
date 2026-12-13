@@ -100,7 +100,7 @@ internal sealed partial class HubForm
                 ? "Steam Link controller support is unverified · sample" : "Compatibility not checked · sample",
             "Preview only. No live finger test or game performance check was run.",
             source == "SteamLink" ? "Use Virtual Desktop to check these optional inputs."
-                : "Turn on the required settings above, then check compatibility.", Warning);
+                : "Connect your headset, then check compatibility.", Warning);
         _start.Enabled = true;
         _stop.Enabled = false;
         _runStatus.Text = "● Preview — sample data, no live tracking";

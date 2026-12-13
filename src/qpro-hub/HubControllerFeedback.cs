@@ -71,10 +71,10 @@ internal sealed record HubControllerFeedback(
                 detail += $"\nQuest app version: {version ?? "not reported"}.\nWindows Streamer driver SHA-256: {hash ?? "not reported"}.";
             var next = unsupportedProfile
                 ? "Keep Hands + controllers off. Use Activity > Copy diagnostics to share the Quest app version and Windows Streamer driver SHA-256 for a compatibility review."
-                : !components ? "Close SteamVR and install the hand/controller components, reopen SteamVR through Virtual Desktop, then check again."
+                : !components ? "Close SteamVR and open Controller setup to install the hand/controller components. Reopen SteamVR through Virtual Desktop, then check again."
                 : settingsProblem ? "On Quest, open Hands & eyes and enable Hand tracking and Automatically switch between controllers and hands. In Singularity > AIO Tweaks, enable Simultaneous Hands & Controllers. Keep the headset awake, reconnect Virtual Desktop, then check again."
                 : !compatible ? "Follow the reported detail and check again. Native hooks must pass code and data-layout validation before activation."
-                : "Start tracking with Hands + controllers selected, then wait for valid live finger input. A preliminary inactive setting is a warning, not proof that the menu switch is off.";
+                : "Select the inputs you want and press Start tracking. For Hands + controllers, confirm live finger movement even if the check shows an inactive setting warning.";
             var title = pcProfile && headsetProfile ? "Windows Streamer driver and Quest app both need hand profiles"
                 : pcProfile ? "Windows Streamer driver needs a hand profile"
                 : headsetProfile ? "Quest Virtual Desktop app needs a hand profile"

@@ -6,8 +6,8 @@ namespace QproFaceTracking.Hub;
 
 internal sealed partial class HubForm
 {
-    private readonly CheckBox _hybridHands = FeatureToggle("Experimental hands + controllers", false);
-    private readonly CheckBox _controllerTouchpad = FeatureToggle("Experimental Touch Pro thumb-rest input", false);
+    private readonly CheckBox _hybridHands = FeatureToggle("Hands + controllers", false);
+    private readonly CheckBox _controllerTouchpad = FeatureToggle("Touch Pro thumb-rest input", false);
     private readonly ComboBox _touchpadMode = new HubDropDown() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly ComboBox _touchpadSide = new HubDropDown() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly DarkSlider _swipeSensitivity = new() { Minimum = 25, Maximum = 200, SmallChange = 25, Value = 100, Height = 32, Dock = DockStyle.Fill };
@@ -25,7 +25,7 @@ internal sealed partial class HubForm
     private readonly DarkButton _removeHandsButton = SetupButton("Uninstall controller add-on");
     private readonly DarkButton _checkHandsButton = SecondaryButton("Check hand/controller compatibility");
     private const string ControllerBindingInstructions =
-        "1. Close SteamVR, then use First-time setup > Show optional tools and recovery > Optional features > Show hands setup and uninstall > Install hand/controller components. Reopen SteamVR through Virtual Desktop.\n\n" +
+        "1. Close SteamVR, then open Controllers > Controller setup > Install hand/controller components. Reopen SteamVR through Virtual Desktop.\n\n" +
         "2. For SteamVR dashboard and VRChat menu scrolling, choose Swipe and press Start tracking. The updated add-on prepares bindings automatically where supported. Existing custom bindings are kept; select the prepared Qpro binding manually if needed. If your binding layout is not recognized, leave it unchanged and follow the manual steps in Activity.\n\n" +
         "3. For other game actions, open SteamVR Settings > Controllers > Manage Controller Bindings. Select your game and edit a custom binding. Assign the extra Qpro thumb-rest trackpad's position, touch, force or click to the actions you want.\n\n" +
         "Qpro does not replace your game's bindings. Normal movement, buttons, gestures, haptics and finger skeleton remain available on their original inputs.\n\n" +
@@ -63,7 +63,7 @@ internal sealed partial class HubForm
         };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var heading = SectionCaption("TURN ON BEFORE USING HANDS + CONTROLLERS");
+        var heading = SectionCaption("Enable these settings for finger tracking");
         heading.Tag = "responsive-info";
         heading.Margin = new Padding(0, 0, 0, 8);
         panel.Controls.Add(heading, 0, 0);
@@ -213,10 +213,10 @@ internal sealed partial class HubForm
     {
         _controllerModeHint.Text = TouchpadModeValue() switch
         {
-            "joystick" => "Relative joystick: the first touch sets the center. Slide from that point to steer the extra input; lifting your thumb returns it to center. Assign its axes in your app's SteamVR binding.",
+            "joystick" => "Relative joystick: slide from your first touch to steer. Lift your thumb to return to center. Assign the axes in SteamVR.",
             "swipe" => "Swipe: the updated add-on prepares SteamVR dashboard and VRChat menu scrolling automatically where supported. Custom bindings are kept; follow Activity's manual steps if setup needs attention. Normal movement, buttons, gestures and other game bindings stay unchanged.",
-            "mouse" => "Desktop mouse: slide your thumb to move the Windows pointer and press the thumb rest to left-click. This mode sends no extra trackpad actions to SteamVR. Stop tracking releases the mouse input.",
-            _ => "Trackpad: your thumb's position controls the extra trackpad axes. Touch, pressure and click are separate inputs you can assign in SteamVR. Lifting your thumb releases this extra input.",
+            "mouse" => "Desktop mouse: slide to move the Windows pointer and press to left-click. This bypasses SteamVR. Stop tracking releases the pointer.",
+            _ => "Trackpad: assign thumb position, touch, pressure and click separately in SteamVR. Lift your thumb to release.",
         };
         _swipeSensitivity.Enabled = _touchpadMode.Enabled && TouchpadModeValue() == "swipe";
     }
@@ -235,7 +235,8 @@ internal sealed partial class HubForm
         _swipeSensitivity.Enabled = _touchpadMode.Enabled && TouchpadModeValue() == "swipe";
         _installHandsButton.Enabled = idle && supportedSource;
         _removeHandsButton.Enabled = idle && Directory.Exists(ControllerAddonRoot);
-        _checkHandsButton.Enabled = idle && supportedSource && (runtimeReady ?? BackendReady());
+        bool canCheck = idle && supportedSource && (runtimeReady ?? BackendReady());
+        _checkHandsButton.Enabled = canCheck;
         if (idle)
         {
             if (!supportedSource) _hybridHands.Checked = _controllerTouchpad.Checked = false;
@@ -248,15 +249,17 @@ internal sealed partial class HubForm
             else if (!supportedSource)
             {
                 PresentControllerStatus("Steam Link controller support is unverified",
-                    "These experimental inputs currently require Virtual Desktop.",
-                    "Use Virtual Desktop to check hand/controller compatibility.", Warning);
+                    "",
+                    "Select Virtual Desktop on Facial tracking to check compatibility.", Warning);
             }
             else
             {
                 if (_controllerFeedback is { } feedback) PresentControllerFeedback(feedback);
-                else PresentControllerStatus("Compatibility not checked",
-                    "No hand/controller check has run in this Hub session.",
-                    "Turn on the required settings above, then check compatibility.", Warning);
+                else if (!_previewOnly && !canCheck)
+                    PresentControllerStatus("PC runtime required", "",
+                        "Install the PC runtime in First-time setup, then check compatibility.", Warning);
+                else PresentControllerStatus("Compatibility not checked", "",
+                    "Connect your headset, then check compatibility.", Warning);
             }
         }
     }
