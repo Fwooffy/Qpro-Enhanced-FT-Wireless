@@ -48,6 +48,26 @@ class CalibrationRenderTests(unittest.TestCase):
                 progress = np.einsum("ijk,ik->ij", steps, steps.mean(axis=1))
                 self.assertGreater(progress.min(), 0)
 
+    def test_raised_diagonals_lift_from_the_center_then_turn_outward(self):
+        tips = []
+        for strength in (.5, .75, 1.):
+            shape = dict(extension=.75, horizontal=-strength, vertical=strength, curl=0., purse=1.)
+            vertices, _ = generator.tongue_surface(0, np.zeros(3), .009, shape)
+            tip = vertices[-2]
+            centers = vertices[:-2].reshape(-1, generator.RING_SIZE, 3).mean(axis=1)
+            opening = np.argmin(np.abs(centers[:, 1]))
+            base = centers[opening]
+            self.assertLess(abs(base[0]), .0015)
+            # In the front view, lift the tongue before sweeping to the side.
+            middle = centers[(opening + len(centers)) // 2]
+            self.assertGreater(middle[2] - base[2], abs(middle[0] - base[0]))
+            self.assertGreater(abs(tip[0] - middle[0]), tip[2] - middle[2])
+            tips.append([-tip[0], tip[2]])
+
+        # A single capped angle used to collapse the quick and full poses.
+        self.assertTrue((np.diff(tips, axis=0) > .002).all())
+        self.assertTrue((np.array(tips[-1]) > .020).all())
+
     def test_greater_extension_moves_the_tip_further_out_and_sides_mirror(self):
         def tongue(**values):
             pose = dict(extension=.75, horizontal=0., vertical=0., curl=0., purse=1.)

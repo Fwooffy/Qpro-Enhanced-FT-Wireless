@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 
-VERSION = 5
+VERSION = 6
 SIZE = (640, 420)
 RING_SIZE = 64
 
@@ -233,12 +233,18 @@ def tongue_surface(leading_y, reference, aperture_height, shape):
     lateral, vertical, curl = (float(shape[name]) for name in ("horizontal", "vertical", "curl"))
     tilt = np.array([lateral, 0., vertical])
     magnitude = np.linalg.norm(tilt)
+    raised_diagonal = vertical > 0 and lateral != 0 and not curl
     if magnitude:
         normal = tilt / magnitude
     else:
         normal = np.array([0., 0., 1.])
     forward = np.array([0., -1., 0.])
     length = .035 * reach ** 1.25 + .011 * min(1., magnitude)
+    if raised_diagonal:
+        # A fixed bend length made the quick and full diagonals nearly
+        # identical. Give the tip room to clear the upper lip on the way up.
+        strength = max(abs(lateral), vertical)
+        length += .013 * strength
     if curl:
         length += .008
     if reach < .15:
@@ -250,6 +256,16 @@ def tongue_surface(leading_y, reference, aperture_height, shape):
         # The arch and tip point in opposite directions on the two curl cards.
         turn = np.clip((t - .26) / .74, 0, 1)
         angle = curl * (1.18 * turn * turn * (3 - 2 * turn) - .22 * np.sin(np.pi * t))
+    elif raised_diagonal:
+        # Start upward from the middle of the mouth, then turn the free
+        # tip toward the requested side. Keep the two sides mirrored.
+        turn = t * t * (3 - 2 * t)
+        pitch = math.atan2(1.05 * vertical, abs(lateral))
+        pitch = np.clip(pitch + .70 * (.68 - turn), 0, np.pi / 2)
+        normal = np.column_stack((
+            np.sign(lateral) * np.cos(pitch), np.zeros_like(t), np.sin(pitch),
+        ))
+        angle = 1.44 * math.sqrt(strength) * (t + .12 * np.sin(np.pi * t))
     elif magnitude:
         angle = min(1.48, 1.54 * magnitude) * (t + .085 * np.sin(np.pi * t))
     else:
@@ -262,7 +278,8 @@ def tongue_surface(leading_y, reference, aperture_height, shape):
     center = np.vstack((np.zeros(3), np.cumsum(step, axis=0)))
     center -= center[np.searchsorted(distance, 0)]
     drop = shape.get("sliverDrop", .28) if reach < .15 else shape.get("extensionDrop", .08)
-    center += [reference[0] + .003 * lateral, leading_y - .0003,
+    base_shift = .001 if raised_diagonal else .003
+    center += [reference[0] + base_shift * lateral, leading_y - .0003,
                reference[2] - aperture_height * drop]
 
     # The body narrows gently between the teeth. A half-ellipsoid closes
@@ -277,6 +294,8 @@ def tongue_surface(leading_y, reference, aperture_height, shape):
     free = free * free * (3 - 2 * free)
     body = t * t * (3 - 2 * t)
     width = ((.0122 - .0015 * body) * width_factor + .003 * root) * taper
+    if raised_diagonal:
+        width *= 1 - .17 * body
     at_lip = min(.0038, aperture_height * .34)
     free_thickness = .0033 if curl else .0041
     thickness = ((1 - free) * at_lip + free * free_thickness + .002 * root) * taper
@@ -289,7 +308,9 @@ def tongue_surface(leading_y, reference, aperture_height, shape):
     z -= thickness[:, None] * .18 * np.maximum(0., np.sin(phase)) ** 28
     section = np.stack((x, np.zeros_like(x), z), axis=2)
     offset = (cos - 1) * normal - sin * forward
-    rings = center[:, None, :] + section + (section @ normal)[:, :, None] * offset[:, None, :]
+    axes = np.broadcast_to(normal, tangent.shape)
+    projection = (section * axes[:, None, :]).sum(axis=2, keepdims=True)
+    rings = center[:, None, :] + section + projection * offset[:, None, :]
 
     # Each pole has one vertex. Coincident end rings leave degenerate
     # triangles and a visible seam when Blender interpolates their normals.
@@ -548,6 +569,8 @@ def run_blender(
             camera.location = (3.9, 2.5, .40)
         elif straight:
             camera.location = (0, 2.8, 1.02)
+        elif shape["vertical"] > 0 and shape["horizontal"]:
+            camera.location = (0, 2.8, .07)
         elif view == "three-quarter":
             camera.location = (1.7, 2.8, .15 if shape["vertical"] > 0 else .64)
         else:
