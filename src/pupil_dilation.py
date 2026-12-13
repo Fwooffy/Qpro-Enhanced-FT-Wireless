@@ -233,6 +233,18 @@ class RelativePupilEye:
         self._invalid_frames = 0
         self.status = "warming"
 
+    def reset_temporal_state(self, *, keep_calibration: bool = True) -> None:
+        """Discard a rejected pose without losing established calibration."""
+        self._recent_sizes.clear()
+        self._baseline_samples.clear()
+        self._baseline_centers.clear()
+        self._smoothed = None
+        self._invalid_frames = 0
+        if not keep_calibration:
+            self._baseline = None
+            self._baseline_center = None
+        self.status = "warming" if self._baseline is None else "waiting for fresh pupil"
+
     def _invalid(self, reason: str) -> float | None:
         self._recent_sizes.clear()
         if self._baseline is None:
@@ -328,6 +340,18 @@ class RelativePupilTracker:
         if self._gpu is not None:
             self._gpu.readback_cancelled = cancelled
 
+    @property
+    def calibrated_eyes(self) -> tuple[bool, bool]:
+        return self.eyes[0]._baseline is not None, self.eyes[1]._baseline is not None
+
+    def reset_temporal_state(self, *, calibration_before: tuple[bool, bool] | None = None) -> None:
+        # Only two calibration flags are retained around inference. No image,
+        # GPU tensor, detector cache or per-frame history needs copying.
+        for index, eye in enumerate(self.eyes):
+            eye.reset_temporal_state(keep_calibration=calibration_before is None or calibration_before[index])
+        self._previous_centers[:] = [None, None]
+        self.detections = (None, None)
+
     def _detect_eyes(self, images: dict[int, np.ndarray]) -> dict[int, PupilDetection | None]:
         results: dict[int, PupilDetection | None] = {eye: None for eye in images}
         valid_rois = {}
@@ -407,15 +431,25 @@ class PupilBroadcaster:
         self._address = ("127.0.0.1", port)
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._next_send = 0.0
+        self._last_validity: tuple[bool, bool] | None = None
 
     def send(self, values: tuple[float | None, float | None]) -> None:
         now = time.perf_counter()
-        if now < self._next_send:
+        validity = (values[0] is not None, values[1] is not None)
+        changed = validity != self._last_validity
+        # Expiry and per-eye source loss must revoke the override immediately,
+        # even just after a valid packet. Likewise, the first fresh sample
+        # after revocation must not wait behind an invalid packet's schedule.
+        if now < self._next_send and not changed:
             return
         self._socket.sendto(encode_pupil_packet(values), self._address)
+        self._last_validity = validity
         # Keep time against the 24 Hz schedule. A late prediction should not
         # disqualify the next one. Allow at most a quarter-frame of credit.
-        self._next_send = max(self._next_send + self._interval, now + 0.75 * self._interval)
+        self._next_send = (
+            now + 0.75 * self._interval if changed else
+            max(self._next_send + self._interval, now + 0.75 * self._interval)
+        )
 
     def close(self) -> None:
         try:

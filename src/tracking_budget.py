@@ -1,9 +1,7 @@
 """Per-feature inference budgets, separate from camera transport and capture.
 
-Responsive keeps the existing processing cadence. Lower CPU profiles reduce
-only pupil sampling; tongue predictions still see every pair
-the worker can process. A lower rate changes temporal response and warm-up,
-so it is an explicit performance choice rather than a model accuracy fix.
+The optional profiles reduce pupil cadence and CPU parallelism. Tongue
+predictions still use the newest camera pair the worker can process.
 """
 
 from __future__ import annotations
@@ -32,6 +30,10 @@ class TrackingBudget:
     profile: str
     tongue_fps: float
     pupil_fps: float
+
+    @property
+    def tongue_cpu_threads(self) -> int | None:
+        return {"balanced": 4, "low-cpu": 2}.get(self.profile)
 
 
 def resolve_tracking_budget(

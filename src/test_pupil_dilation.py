@@ -9,6 +9,7 @@ import numpy as np
 
 from pupil_dilation import (
     PupilDetection,
+    PupilBroadcaster,
     RelativePupilEye,
     RelativePupilTracker,
     detect_pupil,
@@ -335,6 +336,64 @@ class PupilDilationTests(unittest.TestCase):
         self.assertEqual((left, right), values)
         self.assertIn("holding last estimate", tracker.eyes[0].status)
         self.assertEqual(tracker.eyes[1].status, "tracking")
+
+
+class PupilBroadcasterTests(unittest.TestCase):
+    def test_validity_transitions_bypass_rate_limit_and_resume_immediately(self):
+        with (patch("pupil_dilation.socket.socket") as make_socket,
+              patch("pupil_dilation.time.perf_counter", side_effect=(1, 1.001, 1.002, 1.003, 1.004, 1.005))):
+            broadcaster = PupilBroadcaster()
+            sock = make_socket.return_value
+            broadcaster.send((5.0, 5.0))
+            broadcaster.send((6.0, 6.0))  # Ordinary updates remain limited.
+            broadcaster.send((None, 5.0))
+            broadcaster.send((None, None))
+            broadcaster.send((5.0, 5.0))
+            broadcaster.send((6.0, 6.0))
+            broadcaster.close()
+        packets = [call.args[0] for call in sock.sendto.call_args_list]
+        self.assertEqual([packet[5] for packet in packets], [3, 2, 0, 3, 0])
+        self.assertEqual(struct.unpack_from("<ff", packets[0], 8), (5.0, 5.0))
+        self.assertEqual(struct.unpack_from("<ff", packets[3], 8), (5.0, 5.0))
+        sock.close.assert_called_once()
+
+    def test_expiry_immediately_after_slow_valid_result_is_not_dropped(self):
+        with (patch("pupil_dilation.socket.socket") as make_socket,
+              patch("pupil_dilation.time.perf_counter", side_effect=(.49, .50, .51))):
+            broadcaster = PupilBroadcaster()
+            broadcaster.send((5.0, 5.0))
+            # This source frame expires before the next 24 Hz send slot.
+            broadcaster.send((None, None))
+            broadcaster.send((6.0, 6.0))
+            packets = [call.args[0] for call in make_socket.return_value.sendto.call_args_list]
+            self.assertEqual([packet[5] for packet in packets], [3, 0, 3])
+            broadcaster.close()
+
+    def test_rapid_validity_changes_do_not_accumulate_send_delay(self):
+        transition_times = [1 + index / 120 for index in range(60)]
+        resumed_at = 1 + 60 / 120
+        with (patch("pupil_dilation.socket.socket") as make_socket,
+              patch("pupil_dilation.time.perf_counter",
+                    side_effect=transition_times + [resumed_at, resumed_at + 1 / 24])):
+            broadcaster = PupilBroadcaster()
+            for index in range(60):
+                broadcaster.send((5.0, 5.0) if index % 2 == 0 else (None, None))
+            broadcaster.send((5.0, 5.0))
+            broadcaster.send((6.0, 6.0))
+            packets = [call.args[0] for call in make_socket.return_value.sendto.call_args_list]
+            self.assertEqual(len(packets), 62)
+            self.assertEqual(struct.unpack_from("<ff", packets[-1], 8), (6.0, 6.0))
+            broadcaster.close()
+
+    def test_no_initial_heartbeat_but_close_always_revokes_output(self):
+        with patch("pupil_dilation.socket.socket") as make_socket:
+            broadcaster = PupilBroadcaster()
+            sock = make_socket.return_value
+            sock.sendto.assert_not_called()
+            broadcaster.close()
+        sock.sendto.assert_called_once()
+        self.assertEqual(sock.sendto.call_args.args[0][5], 0)
+        sock.close.assert_called_once()
 
 
 if __name__ == "__main__":
