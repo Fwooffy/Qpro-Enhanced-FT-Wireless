@@ -4,6 +4,7 @@ using System.IO.MemoryMappedFiles;
 using System.Net;
 using System.Net.Sockets;
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
@@ -14,9 +15,13 @@ int checks = 0;
 if (OperatingSystem.IsWindows())
     CheckVirtualDesktop();
 CheckSteam();
+CheckCameraOverlayBacklogs(coalescedToggle: false);
+CheckCameraOverlayBacklogs(coalescedToggle: true);
 CheckSteamTongueFreshness();
 CheckLabelsOnly();
 CheckConflictCleanup();
+checks += BrowFixtures.Run();
+checks += NativeLipFixtures.Run();
 Console.WriteLine($"Direct VRChat face source passed {checks} checks.");
 
 [SupportedOSPlatform("windows")]
@@ -251,6 +256,69 @@ void CheckSteam()
     Equal(face, "TongueOut", 0.92f);
     offset += 501;
     Check(source.Read().Count == 0, "stale Steam face, gaze and camera clear together");
+}
+
+void CheckCameraOverlayBacklogs(bool coalescedToggle)
+{
+    var ports = new VrchatFacePorts(FreePort(), FreePort(), FreePort(), FreePort(), null);
+    using var source = new VrchatFaceSource(true, "unused", ports, () => 1_000, loadPreferences: false);
+    using var sender = new UdpClient(AddressFamily.InterNetwork);
+    var all = new VrchatFaceSelection(true, true, true, true, true, true);
+    var receivers = new Dictionary<int, Socket>
+    {
+        [ports.Gaze] = OverlaySocket("_gazeSocket"),
+        [ports.Tongue] = OverlaySocket("_tongueSocket"),
+        [ports.Pupil] = OverlaySocket("_pupilSocket"),
+    };
+    foreach (Socket receiver in receivers.Values)
+        receiver.ReceiveBufferSize = 1024 * 1024;
+
+    Send(sender, ports.Steam, SteamFrame());
+    var native = AwaitFace(source, face => face.ContainsKey("JawOpen"));
+    CheckBacklog(ports.Gaze, all with { Gaze = false },
+        ("EyeLeftDirectionX", native["EyeLeftDirectionX"], MathF.Sin(.21f)),
+        Camera("QPGE", 1, .8f, 0, 0, 0), Camera("QPGE", 1, .21f, 0, 0, 0),
+        (ports.Pupil, "EyeLeftPupil", .75f, Camera("QPDI", 1, 6.5f, 0)));
+    CheckBacklog(ports.Tongue, all with { Tongue = false },
+        ("TongueOut", .35f, .65f), Tongue(.85f), Tongue(.65f),
+        (ports.Pupil, "EyeLeftPupil", 5f / 6, Camera("QPDI", 1, 7f, 0)));
+    CheckBacklog(ports.Pupil, all with { Pupils = false },
+        ("EyeLeftPupil", .5f, .6f), Camera("QPDI", 1, 8f, 0), Camera("QPDI", 1, 5.6f, 0),
+        (ports.Tongue, "TongueOut", .73f, Tongue(.73f)));
+
+    Socket OverlaySocket(string field) => ((UdpClient)typeof(VrchatFaceSource)
+        .GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(source)!).Client;
+
+    static byte[] Tongue(float extension) => Camera("QPTO", 1, extension, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    void CheckBacklog(int port, VrchatFaceSelection disabled, (string Name, float Native, float Fresh) target,
+        byte[] queuedPacket, byte[] freshPacket, (int Port, string Name, float Value, byte[] Packet) other)
+    {
+        Send(sender, port, queuedPacket);
+        AwaitFace(source, face => face.TryGetValue(target.Name, out float value) && !Near(value, target.Native));
+
+        source.SetFaceAdjustments(disabled);
+        if (!coalescedToggle) source.Read();
+        for (int i = 0; i < 600; i++)
+            Send(sender, port, queuedPacket);
+        Send(sender, other.Port, other.Packet);
+        Check(SpinWait.SpinUntil(() => receivers[other.Port].Poll(0, SelectMode.SelectRead), 1_000),
+            "independent overlay fixture reaches the receiving socket");
+
+        source.SetFaceAdjustments(all);
+        for (int read = 0; read < 3; read++)
+        {
+            var face = source.Read();
+            Equal(face, target.Name, target.Native);
+            Equal(face, "JawOpen", .55f);
+            Equal(face, other.Name, other.Value);
+            Check(receivers[port].Poll(0, SelectMode.SelectRead) == (read < 2),
+                $"{target.Name} discards queued poses within the per-read packet budget");
+        }
+
+        Send(sender, port, freshPacket);
+        Equal(AwaitFace(source, face => Near(face.GetValueOrDefault(target.Name), target.Fresh)), target.Name, target.Fresh);
+    }
 }
 
 void CheckLabelsOnly()

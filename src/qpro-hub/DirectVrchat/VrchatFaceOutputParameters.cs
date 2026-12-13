@@ -39,8 +39,14 @@ internal sealed partial class VrchatFaceOutput
         void Add(string name, Sample read, float neutral = 0, bool eye = false) =>
             expressions.Add(name, new Expression(read, neutral, eye));
 
+        Sample Channel(string name) => values => Strength(values, name);
+        Sample Reader(string name) => expressions[name].Read;
+
+        void AverageReaders(string name, Sample left, Sample right) =>
+            Add(name, values => Average(left(values), right(values)));
+
         void AveragePair(string name) =>
-            Add(name, values => Average(Strength(values, name + "Left"), Strength(values, name + "Right")));
+            AverageReaders(name, Reader(name + "Left"), Reader(name + "Right"));
 
         void Axis(string name, string positive, string negative) =>
             Add(name, values => Difference(Strength(values, positive), Strength(values, negative)));
@@ -49,33 +55,52 @@ internal sealed partial class VrchatFaceOutput
 
         foreach (string side in new[] { "Left", "Right" })
         {
+            // Bind the channel names and derived readers once when the table is built.
+            // A single avatar can request the same expression through several bindings per frame.
+            string eyeX = "Eye" + side + "X";
+            string eyeY = "Eye" + side + "Y";
+            var openness = Channel("Eye" + side + "Openness");
+            var pupil = Channel("Eye" + side + "Pupil");
+            var wide = Reader("EyeWide" + side);
             int outward = side == "Right" ? 1 : -1;
-            Add("Eye" + side + "X", values => Angle(values, "Eye" + side + "X"), eye: true);
-            Add("Eye" + side + "Y", values => Angle(values, "Eye" + side + "Y"), eye: true);
-            Add("EyeLookOut" + side, values => Positive(outward * Angle(values, "Eye" + side + "X")), eye: true);
-            Add("EyeLookIn" + side, values => Positive(-outward * Angle(values, "Eye" + side + "X")), eye: true);
-            Add("EyeLookUp" + side, values => Positive(Angle(values, "Eye" + side + "Y")), eye: true);
-            Add("EyeLookDown" + side, values => Positive(-Angle(values, "Eye" + side + "Y")), eye: true);
-            Add("EyeOpen" + side, values => Strength(values, "Eye" + side + "Openness"), 1, true);
-            Add("EyeClosed" + side, values => 1 - Strength(values, "Eye" + side + "Openness"), eye: true);
+            Add(eyeX, values => Angle(values, eyeX), eye: true);
+            Add(eyeY, values => Angle(values, eyeY), eye: true);
+            Add("EyeLookOut" + side, values => Positive(outward * Angle(values, eyeX)), eye: true);
+            Add("EyeLookIn" + side, values => Positive(-outward * Angle(values, eyeX)), eye: true);
+            Add("EyeLookUp" + side, values => Positive(Angle(values, eyeY)), eye: true);
+            Add("EyeLookDown" + side, values => Positive(-Angle(values, eyeY)), eye: true);
+            Add("EyeOpen" + side, openness, 1, true);
+            Add("EyeClosed" + side, values => 1 - openness(values), eye: true);
             Add("EyeLid" + side, values =>
             {
-                float? openness = Read(values, "EyeOpen" + side);
-                float? wide = Read(values, "EyeWide" + side);
-                return openness.HasValue || wide.HasValue ? .75f * (openness ?? 1) + .25f * (wide ?? 0) : null;
+                float? openValue = openness(values);
+                float? wideValue = wide(values);
+                return openValue.HasValue || wideValue.HasValue ? .75f * (openValue ?? 1) + .25f * (wideValue ?? 0) : null;
             }, .75f, true);
             // Camera pupil samples are scaled by the producer to the bridge's 0..10 mm range.
-            Add("PupilDiameter" + side, values => Strength(values, "Eye" + side + "Pupil"), .5f, true);
-            Add("EyeDilation" + side, values => Positive(Strength(values, "Eye" + side + "Pupil") * 2 - 1), eye: true);
-            Add("EyeConstrict" + side, values => Positive(1 - Strength(values, "Eye" + side + "Pupil") * 2), eye: true);
+            Add("PupilDiameter" + side, pupil, .5f, true);
+            Add("EyeDilation" + side, values => Positive(pupil(values) * 2 - 1), eye: true);
+            Add("EyeConstrict" + side, values => Positive(1 - pupil(values) * 2), eye: true);
             Axis("CheekPuffSuck" + side, "CheekPuff" + side, "CheekSuck" + side);
-            Add("BrowUp" + side, values => Combine(Strength(values, "BrowOuterUp" + side), .60f, Strength(values, "BrowInnerUp" + side), .40f));
-            Add("BrowDown" + side, values => Combine(Strength(values, "BrowLowerer" + side), .75f, Strength(values, "BrowPinch" + side), .25f));
-            Add("BrowExpression" + side, values => Difference(Average(Strength(values, "BrowInnerUp" + side), Strength(values, "BrowOuterUp" + side)), Read(values, "BrowDown" + side)));
-            Add("MouthSmile" + side, values => Combine(Strength(values, "MouthCornerPull" + side), .8f, Strength(values, "MouthCornerSlant" + side), .2f));
-            Add("MouthSad" + side, values => Maximum(Strength(values, "MouthFrown" + side), Strength(values, "MouthStretch" + side)));
-            Add("SmileFrown" + side, values => Difference(Read(values, "MouthSmile" + side), Strength(values, "MouthFrown" + side)));
-            Add("SmileSad" + side, values => Difference(Read(values, "MouthSmile" + side), Read(values, "MouthSad" + side)));
+            var outerBrow = Reader("BrowOuterUp" + side);
+            var innerBrow = Reader("BrowInnerUp" + side);
+            var lowerBrow = Reader("BrowLowerer" + side);
+            var pinch = Reader("BrowPinch" + side);
+            Sample browDown = values => Combine(lowerBrow(values), .75f, pinch(values), .25f);
+            Add("BrowUp" + side, values => Combine(outerBrow(values), .60f, innerBrow(values), .40f));
+            Add("BrowDown" + side, browDown);
+            Add("BrowExpression" + side, values => Difference(Average(innerBrow(values), outerBrow(values)), browDown(values)));
+
+            var pull = Reader("MouthCornerPull" + side);
+            var slant = Reader("MouthCornerSlant" + side);
+            var frown = Reader("MouthFrown" + side);
+            var stretch = Reader("MouthStretch" + side);
+            Sample smile = values => Combine(pull(values), .8f, slant(values), .2f);
+            Sample sad = values => Maximum(frown(values), stretch(values));
+            Add("MouthSmile" + side, smile);
+            Add("MouthSad" + side, sad);
+            Add("SmileFrown" + side, values => Difference(smile(values), frown(values)));
+            Add("SmileSad" + side, values => Difference(smile(values), sad(values)));
             Axis("MouthCornerY" + side, "MouthCornerSlant" + side, "MouthFrown" + side);
             Axis("MouthTightenerStretch" + side, "MouthTightener" + side, "MouthStretch" + side);
             foreach (string lip in new[] { "Upper", "Lower" })
@@ -107,7 +132,7 @@ internal sealed partial class VrchatFaceOutput
             AveragePair(name);
 
         foreach (string name in new[] { "BrowUp", "BrowDown", "BrowExpression", "CheekPuffSuck", "MouthSmile", "MouthSad", "MouthCornerY", "MouthTightenerStretch", "SmileFrown", "SmileSad" })
-            Add(name, values => Average(Read(values, name + "Left"), Read(values, name + "Right")));
+            AverageReaders(name, Reader(name + "Left"), Reader(name + "Right"));
 
         Add("MouthX", values => Average(Read(values, "MouthUpperX"), Read(values, "MouthLowerX")));
         Add("MouthOpen", values => Average(Read(values, "MouthUpperUp"), Read(values, "MouthLowerDown")));
@@ -115,13 +140,17 @@ internal sealed partial class VrchatFaceOutput
         {
             AveragePair(lip + "Upper");
             AveragePair(lip + "Lower");
-            Add(lip, values => Average(Read(values, lip + "Upper"), Read(values, lip + "Lower")));
+            AverageReaders(lip, Reader(lip + "Upper"), Reader(lip + "Lower"));
         }
 
         Add("LipPuckerRight", values => Average(Strength(values, "LipPuckerUpperRight"), Strength(values, "LipPuckerLowerRight")));
         Add("LipPuckerLeft", values => Average(Strength(values, "LipPuckerUpperLeft"), Strength(values, "LipPuckerLowerLeft")));
         foreach (string lip in new[] { "Upper", "Lower" })
-            Add("LipSuckFunnel" + lip, values => Difference(Read(values, "LipSuck" + lip), Read(values, "LipFunnel" + lip)));
+        {
+            var suck = Reader("LipSuck" + lip);
+            var funnel = Reader("LipFunnel" + lip);
+            Add("LipSuckFunnel" + lip, values => Difference(suck(values), funnel(values)));
+        }
 
         return expressions;
     }

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Net.Sockets;
 using Qpro.GazeBridge;
 
 namespace QproFaceTracking.Hub;
@@ -37,9 +38,11 @@ internal sealed partial class VrchatFaceSource
     private readonly LiveOverlayState _tongue = new(300);
     private readonly LiveOverlayState _leftPupil = new(350);
     private readonly LiveOverlayState _rightPupil = new(350);
+    private readonly NativeJawContinuity _jawContinuity = new();
     private EyeAngles _leftCameraAngles;
     private EyeAngles _rightCameraAngles;
     private readonly float[] _cameraTongue = new float[NativeTongueMapping.SlotCount];
+    private bool _cameraMouthEvidence;
     private float _leftCameraPupil;
     private float _rightCameraPupil;
 
@@ -58,11 +61,16 @@ internal sealed partial class VrchatFaceSource
         output["BrowOuterUpRight"] = brows.OuterRight;
     }
 
-    private void WriteLowerFace(Dictionary<string, float> output, ReadOnlySpan<float> weights, long now)
+    private void WriteLowerFace(Dictionary<string, float> output, ReadOnlySpan<float> weights, long now, bool cameraTongue)
     {
         foreach ((int index, string[] names) in MouthShapes)
+        {
+            float value = index == 50 && cameraTongue && _cameraMouthEvidence
+                ? NativeLipMapping.ClosureWithCameraTongue(weights[50], weights[24], _cameraTongue[0])
+                : weights[index];
             foreach (string name in names)
-                output[name] = weights[index];
+                output[name] = value;
+        }
 
         SmirkWeights smile = RawNative ? new(weights[32], weights[33]) : _smirk.Update(weights, now);
         output["MouthCornerPullLeft"] = output["MouthCornerSlantLeft"] = smile.Left;
@@ -127,7 +135,7 @@ internal sealed partial class VrchatFaceSource
 
     private void ReadCameraPackets(long now)
     {
-        foreach (byte[] packet in LocalDatagrams.ReadPending(_gazeSocket))
+        foreach (byte[] packet in ReadOverlayPackets(_gazeSocket, _adjustments.Gaze, ref _discardGazeBacklog))
         {
             if (!IsCameraPacket(packet, 24, "QPGE"u8)) continue;
             EyeAngles? left = CameraAngles(packet, 8, (packet[5] & 1) != 0);
@@ -137,7 +145,7 @@ internal sealed partial class VrchatFaceSource
             _leftGaze.Receive(now, left.HasValue);
             _rightGaze.Receive(now, right.HasValue);
         }
-        foreach (byte[] packet in LocalDatagrams.ReadPending(_tongueSocket))
+        foreach (byte[] packet in ReadOverlayPackets(_tongueSocket, _adjustments.Tongue, ref _discardTongueBacklog))
         {
             if (!IsCameraPacket(packet, 56, "QPTO"u8)) continue;
             bool valid = true;
@@ -147,9 +155,12 @@ internal sealed partial class VrchatFaceSource
                 valid &= float.IsFinite(value);
                 _cameraTongue[index] = Weight(value);
             }
-            _tongue.Receive(now, (packet[5] & 1) != 0 && valid);
+            bool enabled = (packet[5] & 1) != 0 && valid;
+            if (!enabled) _jawContinuity.Reset();
+            _cameraMouthEvidence = enabled && (packet[5] & NativeLipMapping.CameraMouthEvidenceFlag) != 0;
+            _tongue.Receive(now, enabled);
         }
-        foreach (byte[] packet in LocalDatagrams.ReadPending(_pupilSocket))
+        foreach (byte[] packet in ReadOverlayPackets(_pupilSocket, _adjustments.Pupils, ref _discardPupilBacklog))
         {
             if (!IsCameraPacket(packet, 16, "QPDI"u8)) continue;
             _leftCameraPupil = ReadFloat(packet, 8);
@@ -157,6 +168,23 @@ internal sealed partial class VrchatFaceSource
             _leftPupil.Receive(now, (packet[5] & 1) != 0 && _leftCameraPupil is >= 2 and <= 9);
             _rightPupil.Receive(now, (packet[5] & 2) != 0 && _rightCameraPupil is >= 2 and <= 9);
         }
+    }
+
+    private static IEnumerable<byte[]> ReadOverlayPackets(UdpClient? socket, bool enabled, ref bool discardBacklog)
+    {
+        if (enabled && !discardBacklog) return LocalDatagrams.ReadPending(socket);
+
+        // Packets are timestamped at receipt. Finish the bounded discard across
+        // reads so a toggle cannot turn queued poses into fresh input.
+        discardBacklog = !LocalDatagrams.DiscardPending(socket);
+        return [];
+    }
+
+    private void DiscardCameraPackets()
+    {
+        _discardGazeBacklog = !LocalDatagrams.DiscardPending(_gazeSocket);
+        _discardTongueBacklog = !LocalDatagrams.DiscardPending(_tongueSocket);
+        _discardPupilBacklog = !LocalDatagrams.DiscardPending(_pupilSocket);
     }
 
     private static bool IsCameraPacket(ReadOnlySpan<byte> packet, int length, ReadOnlySpan<byte> magic) =>

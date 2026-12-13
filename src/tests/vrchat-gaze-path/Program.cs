@@ -46,11 +46,12 @@ void CheckSteam()
 
 void CheckLeftCameraEye()
 {
+    long now = Environment.TickCount64;
     int gazePort;
     using (var port = Listen())
         gazePort = ((IPEndPoint)port.Client.LocalEndPoint!).Port;
     using var source = new VrchatFaceSource(true, "unused", new(0, gazePort, 0, 0, null),
-        () => Environment.TickCount64, loadPreferences: false, enableTongue: false, enablePupils: false);
+        () => now, loadPreferences: false, enableTongue: false, enablePupils: false);
     using var sender = new UdpClient(AddressFamily.InterNetwork);
     const float yaw = .27f, pitch = -.21f;
     var packet = new byte[24];
@@ -67,6 +68,7 @@ void CheckLeftCameraEye()
         Thread.Sleep(1);
         frame = source.Read();
     }
+    Check(source.GazeRevision == 1, "The source identifies the first independent camera-eye handover for smoothing reset.");
 
     using var receiver = Listen();
     var endpoint = (IPEndPoint)receiver.Client.LocalEndPoint!;
@@ -97,6 +99,9 @@ void CheckLeftCameraEye()
         Check(received.Address == faceAddress && received.Arguments.AsSpan(4, 8).SequenceEqual(expected),
             "Native face v1 retains only the physical left camera eye.");
     }
+    now += 251;
+    Check(source.Read().Count == 0 && source.GazeRevision == 2,
+        "Expired camera gaze leaves no held pose and advances the smoothing reset revision.");
 }
 
 [SupportedOSPlatform("windows")]

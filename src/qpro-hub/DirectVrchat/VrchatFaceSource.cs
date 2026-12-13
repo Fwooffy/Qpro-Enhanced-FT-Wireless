@@ -7,6 +7,7 @@ using Qpro.Shared;
 namespace QproFaceTracking.Hub;
 
 internal readonly record struct VrchatFacePorts(int Steam, int Gaze, int Tongue, int Pupil, int? Labels);
+internal readonly record struct VrchatExpressionSources(long Adjustments, bool Tongue, bool LeftPupil, bool RightPupil);
 
 internal sealed partial class VrchatFaceSource : IDisposable
 {
@@ -21,7 +22,9 @@ internal sealed partial class VrchatFaceSource : IDisposable
     private readonly Func<long> _clock;
     private readonly bool _loadPreferences;
     private readonly bool _unadjustedNative;
+    private readonly object _adjustmentRequests = new();
     private VrchatFaceSelection _requestedAdjustments;
+    private (bool Gaze, bool Tongue, bool Pupils) _pendingOverlayResets;
     private VrchatFaceSelection _adjustments;
     private bool RawNative => _unadjustedNative || !_adjustments.HasAdjustments;
     private readonly bool _labelsOnly;
@@ -42,7 +45,12 @@ internal sealed partial class VrchatFaceSource : IDisposable
     private long _nextMapRead;
     private long? _lastStableBodyState;
     private bool _discardSteamBacklog;
+    private bool _discardGazeBacklog, _discardTongueBacklog, _discardPupilBacklog;
     private bool _disposed;
+    private bool _smoothingCameraLeft, _smoothingCameraRight;
+    private long _adjustmentRevision;
+    internal long GazeRevision { get; private set; }
+    internal VrchatExpressionSources ExpressionSources { get; private set; }
 
     internal VrchatFaceSource(bool steamLink, bool labelsOnly = false,
         bool enableGaze = false, bool enableTongue = false, bool enablePupils = false, bool unadjustedNative = false)
@@ -110,9 +118,7 @@ internal sealed partial class VrchatFaceSource : IDisposable
             Read(); // Foreground camera freshness and labels follow the normal path.
             return;
         }
-        if (_gazeSocket is not null) LocalDatagrams.DiscardPending(_gazeSocket);
-        if (_tongueSocket is not null) LocalDatagrams.DiscardPending(_tongueSocket);
-        if (_pupilSocket is not null) LocalDatagrams.DiscardPending(_pupilSocket);
+        DiscardCameraPackets();
         if (_steam is null) return; // The next VD read samples the current map directly.
 
         long now = _clock();
@@ -159,8 +165,16 @@ internal sealed partial class VrchatFaceSource : IDisposable
             _cheekSuck.Reset();
         }
         bool cameraTongue = _adjustments.Tongue && _tongue.Resolve(now, native.TongueAvailable) == OverlayOutput.Custom;
+        float? nativeJaw = _jawContinuity.Resolve(native.LowerAvailable,
+            native.LowerAvailable ? weights[24] : 0.0f, cameraTongue, cameraTongue ? _cameraTongue[0] : 0.0f, now);
         EyeAngles? cameraLeft = _adjustments.Gaze && _leftGaze.Resolve(now, native.Left.HasValue) == OverlayOutput.Custom ? _leftCameraAngles : null;
         EyeAngles? cameraRight = _adjustments.Gaze && _rightGaze.Resolve(now, native.Right.HasValue) == OverlayOutput.Custom ? _rightCameraAngles : null;
+        if (_smoothingCameraLeft != cameraLeft.HasValue || _smoothingCameraRight != cameraRight.HasValue)
+        {
+            GazeRevision++;
+            _smoothingCameraLeft = cameraLeft.HasValue;
+            _smoothingCameraRight = cameraRight.HasValue;
+        }
         EyeAngles? left = cameraLeft ?? native.Left;
         EyeAngles? right = cameraRight ?? native.Right;
         // Neither native transport measures pupil diameter. The active camera
@@ -169,6 +183,8 @@ internal sealed partial class VrchatFaceSource : IDisposable
             ResolvePupil(_leftPupil, now, _leftCameraPupil, native.LeftBlink || native.Left.HasValue);
         float? rightPupil = RawNative || !_adjustments.Pupils ? null :
             ResolvePupil(_rightPupil, now, _rightCameraPupil, native.RightBlink || native.Right.HasValue);
+        ExpressionSources = new(_adjustmentRevision, cameraTongue,
+            _adjustments.Pupils && _leftPupil.CustomApplied(now), _adjustments.Pupils && _rightPupil.CustomApplied(now));
         if (!native.UpperAvailable && !native.LowerAvailable &&
             !cameraTongue && left is null && right is null && leftPupil is null && rightPupil is null)
             return Empty;
@@ -181,7 +197,9 @@ internal sealed partial class VrchatFaceSource : IDisposable
         if (native.RightBlink)
             output["EyeRightOpenness"] = Openness(weights[13], weights[29]);
         if (native.LowerAvailable)
-            WriteLowerFace(output, weights, now);
+            WriteLowerFace(output, weights, now, cameraTongue);
+        else if (nativeJaw is float heldJaw)
+            output["JawOpen"] = heldJaw;
         if (native.TongueAvailable || cameraTongue)
             WriteTongue(output, weights, native.FaceFlags, cameraTongue);
         // QPGE direct mode uses anatomical eyes. Legacy avatar parameters need
@@ -249,30 +267,47 @@ internal sealed partial class VrchatFaceSource : IDisposable
     internal void SetFaceAdjustments(VrchatFaceSelection selection)
     {
         if (_unadjustedNative) return;
-        Volatile.Write(ref _requestedAdjustments, selection);
-        Interlocked.Exchange(ref _preferencesChanged, 1);
+        lock (_adjustmentRequests)
+        {
+            // Preserve transitions even when the next read sees the original selection.
+            _pendingOverlayResets.Gaze |= _requestedAdjustments.Gaze != selection.Gaze;
+            _pendingOverlayResets.Tongue |= _requestedAdjustments.Tongue != selection.Tongue;
+            _pendingOverlayResets.Pupils |= _requestedAdjustments.Pupils != selection.Pupils;
+            _requestedAdjustments = selection;
+            Interlocked.Exchange(ref _preferencesChanged, 1);
+        }
     }
 
     private void ApplyFaceAdjustments()
     {
-        var next = Volatile.Read(ref _requestedAdjustments);
-        if (next == _adjustments) return;
-        if (_adjustments.Gaze != next.Gaze)
+        if (_unadjustedNative) return;
+        VrchatFaceSelection next;
+        (bool Gaze, bool Tongue, bool Pupils) reset;
+        lock (_adjustmentRequests)
+        {
+            next = _requestedAdjustments;
+            reset = _pendingOverlayResets;
+            _pendingOverlayResets = default;
+        }
+        if (next == _adjustments && reset == (false, false, false)) return;
+        _adjustmentRevision++;
+        if (reset.Gaze)
         {
             _leftGaze.Reset();
             _rightGaze.Reset();
-            LocalDatagrams.DiscardPending(_gazeSocket);
+            _discardGazeBacklog = true;
         }
-        if (_adjustments.Tongue != next.Tongue)
+        if (reset.Tongue)
         {
             _tongue.Reset();
-            LocalDatagrams.DiscardPending(_tongueSocket);
+            _jawContinuity.Reset();
+            _discardTongueBacklog = true;
         }
-        if (_adjustments.Pupils != next.Pupils)
+        if (reset.Pupils)
         {
             _leftPupil.Reset();
             _rightPupil.Reset();
-            LocalDatagrams.DiscardPending(_pupilSocket);
+            _discardPupilBacklog = true;
         }
         if (_adjustments.CheekPuff != next.CheekPuff) _cheekPuff.Reset();
         if (_adjustments.CheekSuck != next.CheekSuck) _cheekSuck.Reset();
