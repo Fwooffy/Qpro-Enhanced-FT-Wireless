@@ -26,10 +26,18 @@ public static class RuntimeFixturePython {
             if (Environment.GetEnvironmentVariable(name) != null) return 93;
         }
         if (Path.GetFileName(executable).Equals("nvidia-smi.exe", StringComparison.OrdinalIgnoreCase)) {
+            File.AppendAllText(Path.Combine(fixture, "nvidia-calls.txt"), "query" + Environment.NewLine);
             if (File.Exists(Path.Combine(fixture, "nvidia"))) { string name = File.ReadAllText(Path.Combine(fixture, "nvidia")).Trim(); Console.WriteLine(name == "yes" ? "Fixture NVIDIA GPU" : name); return 0; }
             return 1;
         }
         File.AppendAllText(Path.Combine(fixture, "calls.txt"), executable + "\t" + joined + Environment.NewLine);
+        if (args.Contains("-m") && args.Contains("venv")) {
+            string destination = args[args.Length - 1];
+            Directory.CreateDirectory(Path.Combine(destination, "Scripts"));
+            File.Copy(executable, Path.Combine(destination, "Scripts", "python.exe"));
+            File.WriteAllText(Path.Combine(destination, "backend.txt"), "cpu");
+            return 0;
+        }
         string venv = Path.GetDirectoryName(Path.GetDirectoryName(executable));
         string backendFile = Path.Combine(venv, "backend.txt");
         string backend = File.Exists(backendFile) ? File.ReadAllText(backendFile).Trim() : "cpu";
@@ -47,7 +55,10 @@ public static class RuntimeFixturePython {
                 if (File.Exists(Path.Combine(fixture, "fail-cuda-download"))) return 24;
                 File.WriteAllText(backendFile, "cuda");
             }
-            if (joined.Contains("/cpu")) File.WriteAllText(backendFile, "cpu");
+            if (joined.Contains("/cpu")) {
+                if (File.Exists(Path.Combine(fixture, "fail-cpu-download"))) return 28;
+                if (!File.Exists(Path.Combine(fixture, "keep-gpu-wheel"))) File.WriteAllText(backendFile, "cpu");
+            }
             Console.WriteLine("Synthetic pip completed"); return 0;
         }
         if (joined.Contains("get_device_name(0)")) {
@@ -63,6 +74,7 @@ public static class RuntimeFixturePython {
         if (joined.Contains("device='cuda'") && !mutated && File.Exists(Path.Combine(fixture, "old-gpu-incompatible"))) return 27;
         if (joined.Contains("sys.prefix != sys.base_prefix")) return File.Exists(Path.Combine(fixture, "wrong-prefix")) ? 9 : 0;
         if (joined.Contains("import cv2,numpy,torch") && joined.Contains("torch.arange") && mutated && File.Exists(Path.Combine(fixture, "fail-final"))) return 25;
+        if (joined.Contains("torch.version.cuda is None")) return backend == "cpu" ? 0 : 1;
         if (joined.Contains("torch.version.cuda") && backend != "cuda") return 1;
         if (joined.Contains("device='cuda'") && mutated && File.Exists(Path.Combine(fixture, "fail-gpu"))) return 26;
         Console.WriteLine("Synthetic Python check completed"); return 0;
@@ -81,29 +93,38 @@ foreach ($name in (@('LOCALAPPDATA', 'PATH', 'QPRO_PYTHON', 'QPRO_RUNTIME_TEST_F
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 
-function New-Scenario([string]$Name, [string]$Backend = 'cpu', [string]$ReceiptRecipe = $oldRecipe) {
+function New-Scenario([string]$Name, [string]$Backend = 'cpu', [string]$ReceiptRecipe = $oldRecipe, [switch]$NoSharedRuntime) {
     $case = Join-Path $fixture $Name
     $source = Join-Path $case 'QproRuntime'
     $local = Join-Path $case 'LocalAppData'
     $shared = Join-Path $local 'QproFaceTracking\runtime'
     $venv = Join-Path $shared '.venv'
-    New-Item -ItemType Directory -Path $source, (Join-Path $venv 'Scripts'), (Join-Path $case 'bin'), (Join-Path $case 'foreign-python') -Force | Out-Null
+    New-Item -ItemType Directory -Path $source, (Join-Path $case 'bin'), (Join-Path $case 'foreign-python') -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $source 'setup-runtime.ps1'), $setupSource)
     [IO.File]::Copy((Join-Path $PSScriptRoot 'runtime-recovery.ps1'), (Join-Path $source 'runtime-recovery.ps1'))
     [IO.File]::WriteAllText((Join-Path $source 'requirements-runtime.txt'), 'synthetic-dependency==1.0')
     [IO.File]::WriteAllText((Join-Path $source 'runtime-python.ps1'), 'function Test-QproPython312([string]$Python) { return (Test-Path -LiteralPath $Python -PathType Leaf) }')
     [IO.File]::WriteAllText((Join-Path $source 'release-manifest.json'), ('{"componentUpdates":{"schema":1,"runtimeRecipe":"' + $recipe + '"}}'))
-    [IO.File]::Copy($fakeExe, (Join-Path $venv 'Scripts\python.exe'))
     [IO.File]::Copy($fakeExe, (Join-Path $case 'bin\nvidia-smi.exe'))
     [IO.File]::Copy($fakeExe, (Join-Path $case 'foreign-python\python.exe'))
-    [IO.File]::WriteAllText((Join-Path $venv 'backend.txt'), $Backend)
-    [IO.File]::WriteAllText((Join-Path $venv 'original.txt'), 'Original environment content')
     $record = @{ format = 'qpro-runtime-ready-v1'; python = (Join-Path $venv 'Scripts\python.exe'); recipeSha256 = $ReceiptRecipe; completedUtc = '2020-01-01T00:00:00Z' } | ConvertTo-Json
-    [IO.File]::WriteAllText((Join-Path $shared 'runtime-ready.json'), $record)
+    if ($NoSharedRuntime) {
+        # Seed only a synthetic private base interpreter. Production setup must
+        # create the missing venv and install its dependencies through the fake.
+        $privateBase = Join-Path $shared 'python-3.12.10'
+        New-Item -ItemType Directory -Path $privateBase -Force | Out-Null
+        [IO.File]::Copy($fakeExe, (Join-Path $privateBase 'python.exe'))
+    } else {
+        New-Item -ItemType Directory -Path (Join-Path $venv 'Scripts') -Force | Out-Null
+        [IO.File]::Copy($fakeExe, (Join-Path $venv 'Scripts\python.exe'))
+        [IO.File]::WriteAllText((Join-Path $venv 'backend.txt'), $Backend)
+        [IO.File]::WriteAllText((Join-Path $venv 'original.txt'), 'Original environment content')
+        [IO.File]::WriteAllText((Join-Path $shared 'runtime-ready.json'), $record)
+    }
     return [pscustomobject]@{ Root = $case; Source = $source; Local = $local; Shared = $shared; Venv = $venv; OriginalReceipt = $record }
 }
 
-function Run-Scenario($Scenario, [switch]$Update, [switch]$Repair, [switch]$Custom, [switch]$Polluted, [switch]$ObserveRestoration) {
+function Run-Scenario($Scenario, [switch]$Update, [switch]$Repair, [switch]$Custom, [switch]$Polluted, [switch]$ObserveRestoration, [string]$Backend = '', [switch]$SharedRuntime) {
     $env:LOCALAPPDATA = $Scenario.Local
     $env:PATH = (Join-Path $Scenario.Root 'bin') + ';' + $savedEnvironment.PATH
     $env:QPRO_RUNTIME_TEST_FIXTURE = $Scenario.Root
@@ -115,9 +136,9 @@ function Run-Scenario($Scenario, [switch]$Update, [switch]$Repair, [switch]$Cust
     if ($ObserveRestoration) {
         $runner = Join-Path $Scenario.Root 'observe-environment.ps1'
         $runnerSource = @'
-param([string]$SetupPath, [switch]$Update)
+param([string]$SetupPath, [switch]$Update, [string]$Backend = 'Auto', [switch]$SharedRuntime)
 $code = 0
-try { & $SetupPath -Update:$Update }
+try { & $SetupPath -Update:$Update -Backend $Backend -SharedRuntime:$SharedRuntime }
 catch { Write-Host $_.Exception.Message; $code = 1 }
 finally {
     $snapshot = @{}
@@ -133,6 +154,8 @@ exit $code
     }
     if ($Update) { $arguments += '-Update' }
     if ($Repair) { $arguments += '-Repair' }
+    if ($Backend) { $arguments += @('-Backend', $Backend) }
+    if ($SharedRuntime) { $arguments += '-SharedRuntime' }
     $previous = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
@@ -172,6 +195,105 @@ try {
     Assert-Equal 0 $result.ExitCode 'Current healthy recipe reused'
     Assert-Equal $false ($result.Calls.Contains('-m pip')) 'Current healthy recipe does not reinstall'
     Assert-Equal $case.OriginalReceipt ([IO.File]::ReadAllText((Join-Path $case.Shared 'runtime-ready.json'))) 'Healthy fast path does not rewrite receipt'
+
+    foreach ($oldBackend in @('cuda', 'rocm')) {
+        $case = New-Scenario ('explicit-cpu-replaces-' + $oldBackend) $oldBackend $recipe
+        [IO.File]::WriteAllText((Join-Path $case.Root 'nvidia'), 'NVIDIA GeForce GTX 1080')
+        $result = Run-Scenario $case -Backend Cpu -Custom -Polluted -ObserveRestoration
+        Assert-Equal 0 $result.ExitCode "CPU choice replaces $oldBackend with current receipt"
+        Assert-True ($result.Calls -match '--upgrade --force-reinstall torch>=2.7,<3 --index-url https://download.pytorch.org/whl/cpu') "CPU choice forces replacement of $oldBackend wheel"
+        Assert-Equal $false ($result.Calls.Contains('/cu12')) "CPU choice never installs CUDA over $oldBackend"
+        Assert-Equal $false ($result.Calls.Contains("device='cuda'")) "CPU choice skips GPU arithmetic for $oldBackend"
+        Assert-Equal $false ($result.Calls.Contains('get_device_name(0)')) "CPU choice skips GPU metadata for $oldBackend"
+        Assert-Equal $false (Test-Path -LiteralPath (Join-Path $case.Root 'nvidia-calls.txt')) "CPU choice skips NVIDIA driver detection for $oldBackend"
+        Assert-Equal $false ($result.Calls.Contains('foreign-python')) "CPU choice leaves custom Python independent for $oldBackend"
+        Assert-Equal 'cpu' (Read-Receipt $case).backend "CPU choice records verified CPU for $oldBackend"
+        $restored = [IO.File]::ReadAllText((Join-Path $case.Root 'restored-environment.json')) | ConvertFrom-Json
+        foreach ($key in $isolatedVariables) {
+            Assert-Equal (Join-Path $case.Root ('foreign-' + $key)) $restored.$key "Explicit CPU restores inherited $key"
+        }
+    }
+
+    $case = New-Scenario 'explicit-cpu-current-reused' 'cpu' $recipe
+    [IO.File]::WriteAllText((Join-Path $case.Root 'nvidia'), 'yes')
+    $result = Run-Scenario $case -Backend Cpu
+    Assert-Equal 0 $result.ExitCode 'CPU choice reuses verified current CPU runtime'
+    Assert-Equal $false ($result.Calls.Contains('-m pip')) 'CPU fast path avoids reinstall'
+    Assert-Equal $false (Test-Path -LiteralPath (Join-Path $case.Root 'nvidia-calls.txt')) 'CPU fast path skips NVIDIA query'
+
+    foreach ($failure in @('fail-cpu-download', 'keep-gpu-wheel')) {
+        $case = New-Scenario ('explicit-cpu-' + $failure) 'cuda' $recipe
+        [IO.File]::WriteAllText((Join-Path $case.Root $failure), 'yes')
+        $result = Run-Scenario $case -Backend Cpu
+        Assert-True ($result.ExitCode -ne 0) "CPU choice reports $failure"
+        Assert-Restored $case "CPU choice $failure"
+    }
+
+    foreach ($oldBackend in @('cpu', 'cuda')) {
+        $case = New-Scenario ('explicit-cuda-no-nvidia-' + $oldBackend) $oldBackend $recipe
+        [IO.File]::WriteAllText((Join-Path $case.Root 'old-gpu-incompatible'), 'yes')
+        $result = Run-Scenario $case -Backend Cuda -Custom
+        Assert-True ($result.ExitCode -ne 0) "CUDA choice refuses unvalidated $oldBackend without NVIDIA detection"
+        Assert-True ($result.Text.Contains('No packages were changed')) 'Missing NVIDIA has actionable non-mutation result'
+        Assert-Equal $false ($result.Calls.Contains('-m pip')) 'Missing NVIDIA cannot modify runtime packages'
+        Assert-Equal $false ($result.Calls.Contains('foreign-python')) 'CUDA choice does not probe custom Python'
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $case.Shared -Directory -Filter 'runtime-backup-*').Count 'Missing NVIDIA refused before recovery copy'
+        Assert-Restored $case 'Missing NVIDIA explicit choice'
+    }
+
+    $case = New-Scenario 'explicit-cuda-working-without-detection' 'cuda' $recipe
+    $result = Run-Scenario $case -Backend Cuda
+    Assert-Equal 0 $result.ExitCode 'CUDA choice can reuse actual verified CUDA without nvidia-smi detection'
+    Assert-True ($result.Calls.Contains('torch.nn.functional.conv2d')) 'CUDA choice requires actual GPU convolution before ready fast path'
+    Assert-Equal $false ($result.Calls.Contains('-m pip')) 'Verified existing CUDA avoids reinstall'
+
+    foreach ($failure in @('', 'fail-gpu', 'fail-cuda-download')) {
+        $case = New-Scenario ('explicit-cuda-pascal-' + $(if ($failure) { $failure } else { 'success' })) 'cpu' $recipe
+        [IO.File]::WriteAllText((Join-Path $case.Root 'nvidia'), 'NVIDIA GeForce GTX 1080')
+        if ($failure) { [IO.File]::WriteAllText((Join-Path $case.Root $failure), 'yes') }
+        $result = Run-Scenario $case -Backend Cuda
+        Assert-Equal 0 $result.ExitCode 'CUDA choice completes with verified GPU or CPU fallback'
+        Assert-True ($result.Calls.Contains('torch==2.14.1+cu126 --index-url https://download.pytorch.org/whl/cu126')) 'Explicit CUDA preserves GTX 10 compatible wheel selection'
+        Assert-True ($result.Calls.Contains('torch.nn.functional.conv2d')) 'Explicit CUDA exercises GPU convolution'
+        Assert-Equal $(if ($failure) { 'cpu' } else { 'cuda' }) (Read-Receipt $case).backend 'Explicit CUDA receipt reflects actual verified backend'
+        if ($failure) { Assert-True ($result.Text.Contains('CPU fallback passed verification. NVIDIA GPU acceleration is not ready')) 'CUDA failure explains verified CPU fallback without GPU success claim' }
+    }
+
+    $case = New-Scenario 'explicit-cuda-working-gpu-update-rollback' 'cuda' $recipe
+    [IO.File]::WriteAllText((Join-Path $case.Root 'fail-gpu'), 'yes')
+    $result = Run-Scenario $case -Backend Cuda -Update
+    Assert-True ($result.ExitCode -ne 0) 'Explicit CUDA preserves previous working GPU when update fails GPU checks'
+    Assert-Restored $case 'Explicit CUDA failed GPU update'
+
+    $case = New-Scenario 'explicit-auto-custom-runtime' 'cpu' $recipe
+    $result = Run-Scenario $case -Backend Auto -Custom
+    Assert-Equal 0 $result.ExitCode 'Explicit Auto preserves custom runtime handling'
+    Assert-True ($result.Calls.Contains('foreign-python')) 'Auto still checks independently configured Python'
+    Assert-Equal $false ($result.Calls.Contains('-m pip')) 'Auto custom-ready path does not install'
+
+    $case = New-Scenario 'amd-base-with-custom-python-and-no-shared-runtime' -NoSharedRuntime
+    $customHash = (Get-FileHash -LiteralPath (Join-Path $case.Root 'foreign-python\python.exe')).Hash
+    [IO.File]::WriteAllText((Join-Path $case.Root 'nvidia'), 'NVIDIA GeForce GTX 1080')
+    Assert-Equal $false (Test-Path -LiteralPath $case.Venv) 'AMD base fixture starts without a shared virtual environment'
+    $result = Run-Scenario $case -Backend Auto -SharedRuntime -Custom -Polluted -ObserveRestoration
+    Assert-Equal 0 $result.ExitCode 'AMD shared base setup succeeds with custom Python and no shared runtime'
+    Assert-True ($result.Calls.Contains('-m venv')) 'Shared-only Auto setup provisions the missing private virtual environment'
+    Assert-True ($result.Calls.Contains('-m pip')) 'Shared-only Auto setup installs tracking requirements'
+    Assert-True ($result.Calls.Contains('torch==2.14.1+cu126 --index-url https://download.pytorch.org/whl/cu126')) 'AMD shared base retains automatic NVIDIA fallback selection'
+    Assert-Equal $false ($result.Calls.Contains('foreign-python')) 'Shared-only Auto never invokes custom Python'
+    Assert-Equal $customHash (Get-FileHash -LiteralPath (Join-Path $case.Root 'foreign-python\python.exe')).Hash 'Shared-only Auto preserves custom interpreter bytes'
+    Assert-Equal $recipe (Read-Receipt $case).recipeSha256 'Shared-only Auto certifies installed release recipe'
+    Assert-Equal 'cuda' (Read-Receipt $case).backend 'Shared-only Auto certifies GPU checks for NVIDIA fallback'
+    $restored = [IO.File]::ReadAllText((Join-Path $case.Root 'restored-environment.json')) | ConvertFrom-Json
+    foreach ($key in $isolatedVariables) {
+        Assert-Equal (Join-Path $case.Root ('foreign-' + $key)) $restored.$key "Shared-only Auto restores inherited $key"
+    }
+
+    $case = New-Scenario 'invalid-backend-rejected' 'cpu' $recipe
+    $result = Run-Scenario $case -Backend Unsupported
+    Assert-True ($result.ExitCode -ne 0) 'Unsupported backend is rejected by parameter validation'
+    Assert-Equal '' $result.Calls 'Unsupported backend cannot invoke dependencies'
+    Assert-Restored $case 'Invalid backend'
 
     $case = New-Scenario 'old-recipe-manual-setup'
     $result = Run-Scenario $case

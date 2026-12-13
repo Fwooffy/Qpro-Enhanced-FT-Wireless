@@ -1,4 +1,4 @@
-param([switch]$Update, [switch]$Repair)
+param([switch]$Update, [switch]$Repair, [ValidateSet('Auto', 'Cuda', 'Cpu')][string]$Backend = 'Auto', [switch]$SharedRuntime)
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -335,15 +335,19 @@ function Invoke-QproRuntimeSetup {
     Assert-QproRuntimeWithoutLinks $sharedRoot
     Assert-QproRuntimeWithoutLinks $readyMarker
     Assert-QproRuntimeWithoutLinks $venvRoot -Tree
-    Write-Host 'Checking NVIDIA driver and GPU (up to 8 seconds)...'
-    $nvidiaName = Get-QproNvidiaNames
+    $nvidiaName = ''
+    if ($Backend -eq 'Cpu') { Write-Host 'CPU processing selected. NVIDIA detection is skipped.' }
+    else {
+        Write-Host 'Checking NVIDIA driver and GPU (up to 8 seconds)...'
+        $nvidiaName = Get-QproNvidiaNames
+    }
     $nvidiaDetected = -not [string]::IsNullOrWhiteSpace($nvidiaName)
     if ($nvidiaDetected) { Write-Host "NVIDIA GPU detected: $nvidiaName" }
     $cudaWheel = Get-QproCudaWheel $nvidiaName
     $cudaCheck = Get-QproCudaCheck
 
     if (-not [string]::IsNullOrWhiteSpace($env:QPRO_PYTHON)) {
-        if ($Update -or $Repair) { Write-Host 'This action applies only to the shared Qpro runtime. The custom QPRO_PYTHON environment will not be modified.' }
+        if ($Update -or $Repair -or $Backend -ne 'Auto' -or $SharedRuntime) { Write-Host 'This action applies only to the shared Qpro runtime. The custom QPRO_PYTHON environment will not be modified.' }
         elseif ((Test-Path -LiteralPath $env:QPRO_PYTHON) -and
             (Test-PythonCommand $env:QPRO_PYTHON "import cv2,numpy,torch; assert hasattr(cv2,'namedWindow')")) {
             & $env:QPRO_PYTHON -I -c "import cv2,numpy,torch; print('Existing runtime ready:', torch.__version__, 'CUDA:', torch.cuda.is_available())"
@@ -356,11 +360,13 @@ function Invoke-QproRuntimeSetup {
     $mutationStarted = $false
     $finished = $false
     $runtimeCheck = "import cv2,numpy,torch,sys,pathlib; p=pathlib.Path(sys.prefix).resolve(); assert all(pathlib.Path(m.__file__).resolve().is_relative_to(p) for m in (cv2,numpy,torch)), 'Runtime libraries must come from the private Qpro environment'; assert hasattr(cv2,'namedWindow'); assert torch.arange(4).sum().item() == 6"
+    $cpuBuildCheck = 'import torch; assert torch.version.cuda is None and torch.version.hip is None'
     try {
         $existingPythonReady = Test-QproPython312 $venvPython
         $existingRuntimeReady = $false
         $existingCudaReady = $false
         $existingCudaBuild = $false
+        $existingCpuBuild = $false
         if ($existingPythonReady) {
             $expectedPrefix = $venvRoot.Replace('\', '/').Replace("'", "\'")
             if (-not (Test-PythonCommand $venvPython "import os,sys; assert sys.prefix != sys.base_prefix and os.path.normcase(os.path.realpath(sys.prefix)) == os.path.normcase(os.path.realpath('$expectedPrefix'))")) {
@@ -369,8 +375,9 @@ function Invoke-QproRuntimeSetup {
             Write-Host 'Checking OpenCV, NumPy, and PyTorch in the shared Qpro environment. The first import can take a while...'
             $existingRuntimeReady = Test-PythonCommand $venvPython $runtimeCheck
             $existingCudaBuild = $existingRuntimeReady -and (Test-PythonCommand $venvPython "import torch; assert torch.version.cuda is not None and torch.version.hip is None")
-            $existingCudaReady = $existingCudaBuild -and (Test-PythonCommand $venvPython $cudaCheck)
-            if ($existingCudaBuild) {
+            $existingCudaReady = $Backend -ne 'Cpu' -and $existingCudaBuild -and (Test-PythonCommand $venvPython $cudaCheck)
+            if ($Backend -eq 'Cpu') { $existingCpuBuild = $existingRuntimeReady -and (Test-PythonCommand $venvPython $cpuBuildCheck) }
+            if ($Backend -ne 'Cpu' -and $existingCudaBuild) {
                 $gpuNameCheck = Get-QproRuntimeImportDiagnostic $venvPython "import torch; cc=torch.cuda.get_device_capability(0); print('QPRO_CUDA_DEVICE_V1|%d.%d|%s' % (cc[0],cc[1],torch.cuda.get_device_name(0)))"
                 # Torch can emit architecture warnings on stderr before its
                 # device name. Only the tagged record identifies device zero;
@@ -381,7 +388,10 @@ function Invoke-QproRuntimeSetup {
                     $cudaWheel = Get-QproCudaWheel $Matches.Name.Trim() $Matches.Capability
                 }
             }
-            if (-not $Update -and -not $Repair -and $existingRuntimeReady -and (-not ($nvidiaDetected -or $existingCudaBuild) -or $existingCudaReady) -and (Test-QproRuntimeReceipt $recipe)) {
+            $selectedBackendReady = if ($Backend -eq 'Cpu') { $existingCpuBuild }
+                elseif ($Backend -eq 'Cuda') { $existingCudaReady }
+                else { -not ($nvidiaDetected -or $existingCudaBuild) -or $existingCudaReady }
+            if (-not $Update -and -not $Repair -and $existingRuntimeReady -and $selectedBackendReady -and (Test-QproRuntimeReceipt $recipe)) {
                 & $venvPython -I -c "import cv2,numpy,torch; print('Existing shared runtime ready:', torch.__version__, 'CUDA:', torch.cuda.is_available())"
                 # An import alone does not certify that a new release recipe ran.
                 if ([string]::IsNullOrWhiteSpace($recipe) -and -not (Test-Path -LiteralPath $readyMarker)) {
@@ -398,6 +408,10 @@ function Invoke-QproRuntimeSetup {
                 Write-Host "The existing Qpro runtime failed its import check (exit $($diagnostic.ExitCode))."
                 if (-not [string]::IsNullOrWhiteSpace($diagnostic.Text)) { Write-Host $diagnostic.Text }
             }
+        }
+
+        if ($Backend -eq 'Cuda' -and -not $nvidiaDetected -and -not $existingCudaReady) {
+            throw 'NVIDIA CUDA was selected, but no NVIDIA GPU/driver was detected and the existing runtime did not pass its CUDA tensor and convolution checks. No packages were changed. Check the NVIDIA driver, or select Automatic or CPU processing.'
         }
 
         # Keep a byte-for-byte recovery copy before pip or environment repair can
@@ -421,7 +435,7 @@ function Invoke-QproRuntimeSetup {
         # Driver detection can fail transiently. Retain an existing CUDA build
         # during updates rather than silently replacing it with CPU PyTorch.
         $cpuFallbackInstalled = $false
-        $useCuda = $nvidiaDetected -or $existingCudaBuild
+        $useCuda = $Backend -ne 'Cpu' -and ($nvidiaDetected -or $existingCudaBuild)
         if ($useCuda) {
             Write-Host "Installing the official $($cudaWheel.Label) PyTorch wheel ($($cudaWheel.Requirement))."
             $cudaOptions = @('--upgrade')
@@ -440,9 +454,10 @@ function Invoke-QproRuntimeSetup {
                 $cpuFallbackInstalled = $true
             }
         } else {
-            Write-Host 'No NVIDIA driver/GPU was detected. Installing the official CPU PyTorch wheel.'
+            if ($Backend -eq 'Cpu') { Write-Host 'Installing the selected official CPU PyTorch wheel.' }
+            else { Write-Host 'No NVIDIA driver/GPU was detected. Installing the official CPU PyTorch wheel.' }
             $cpuOptions = @('--upgrade')
-            if ($Repair) { $cpuOptions += '--force-reinstall' }
+            if ($Repair -or ($Backend -eq 'Cpu' -and -not $existingCpuBuild)) { $cpuOptions += '--force-reinstall' }
             if ((Invoke-QproRuntimePip ($cpuOptions + @($torchRequirement, '--index-url', $cpuIndex))) -ne 0) { throw 'Installing the CPU PyTorch build failed.' }
         }
 
@@ -456,7 +471,10 @@ function Invoke-QproRuntimeSetup {
             }
             throw "The installed runtime failed its final tensor/import check (exit $($diagnostic.ExitCode)). Send the complete Activity log."
         }
-        $cudaReady = Test-PythonCommand $venvPython $cudaCheck
+        if ($Backend -eq 'Cpu' -and -not (Test-PythonCommand $venvPython $cpuBuildCheck)) {
+            throw 'The selected CPU PyTorch wheel could not be verified. The previous runtime will be restored when a recovery copy is available.'
+        }
+        $cudaReady = $Backend -ne 'Cpu' -and (Test-PythonCommand $venvPython $cudaCheck)
         if ($useCuda -and -not $cudaReady) {
             $gpuDiagnostic = Get-QproRuntimeImportDiagnostic $venvPython $cudaCheck
             if (-not [string]::IsNullOrWhiteSpace($gpuDiagnostic.Text)) { Write-Host $gpuDiagnostic.Text }
@@ -468,6 +486,7 @@ function Invoke-QproRuntimeSetup {
                 -not (Test-PythonCommand $venvPython $runtimeCheck)) {
                 throw 'CUDA verification failed and CPU fallback could not be verified. Read the preceding Activity error and rerun setup.'
             }
+            $cpuFallbackInstalled = $true
         }
         & $venvPython -I -c "import cv2,numpy,torch; print('Runtime ready:', torch.__version__, 'CUDA:', torch.cuda.is_available())"
         Write-ReadyMarker $venvPython $recipe $(if ($cudaReady) { 'cuda' } else { 'cpu' })
@@ -475,6 +494,7 @@ function Invoke-QproRuntimeSetup {
         try { Complete-QproRuntimeRecoveryJournals $sharedRoot }
         catch { Write-Warning "The runtime is ready, but an old recovery record could not be updated: $($_.Exception.Message)" }
         Write-Host 'PC runtime setup complete. The private runtime passed verification.'
+        if ($cpuFallbackInstalled) { Write-Host 'CPU fallback passed verification. NVIDIA GPU acceleration is not ready; check the NVIDIA driver and rerun setup to retry CUDA.' }
     } catch {
         $originalError = $_
         if ($mutationStarted -and $null -ne $backup) {
