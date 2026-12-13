@@ -271,7 +271,27 @@ internal sealed partial class HubForm
                 finally { ReleaseFaceExtras(); }
             }
             var dataset = ReadDataset(Path.ChangeExtension(recordPath, ".qpsession.json"), kind)?.Dataset;
-            if (!succeeded || dataset is null || dataset.SampleCount == 0) return;
+            if (dataset is null)
+            {
+                AppendLog("Recording needs attention. The recording or its session details are missing or unreadable. Check the captures folder before retrying.");
+                return;
+            }
+            if (!dataset.Completed || !succeeded)
+                AppendLog($"Recording interrupted. {dataset.CaptureSummary}. This recording needs attention. Review it in Saved recordings.");
+            if (dataset.SampleCount == 0)
+            {
+                AppendLog("Recording needs attention. No usable stills remain. Record again and press Space to keep each pose.");
+                return;
+            }
+            if (!succeeded) return;
+            if (dataset.MissingRequiredPoses > 0)
+            {
+                var poses = dataset.MissingRequiredPoses == 1 ? "1 required pose is" : $"{dataset.MissingRequiredPoses} required poses are";
+                AppendLog($"Recording needs attention. {poses} incomplete. Repeat the focused recording and meet the minimum on each required pose before training.");
+            }
+            else if (dataset.LabelsMissing)
+                AppendLog("Recording needs attention. Native reference labels are missing. Restore the matching labels file or enable face sharing and record again.");
+            if (_closingInProgress || IsDisposed || Disposing) return;
             var proposed = dataset.DisplayName.StartsWith("Dataset ", StringComparison.Ordinal)
                 ? kind switch
                 {
@@ -282,7 +302,9 @@ internal sealed partial class HubForm
                 : dataset.DisplayName;
             var name = PromptForText(
                 "Name this dataset",
-                "Give this capture a friendly name so you can identify the model trained from it later.",
+                dataset.CaptureSummary + Environment.NewLine + (dataset.ReadyToTrain
+                    ? "Choose a name for this recording and its trained model."
+                    : $"Saved for review · {dataset.Status}. Check Activity for details."),
                 proposed);
             if (name is not null)
             {
@@ -452,16 +474,21 @@ internal sealed partial class HubForm
             TongueDatasetKind.Focused => _focusedDatasets,
             _ => _fullDatasets,
         };
-        var dataset = (queue.SelectedItem as DatasetChoice)?.Dataset;
-        if (dataset is null || dataset.SampleCount == 0 || !dataset.Completed)
+        if (queue.SelectedItem is not DatasetChoice selected)
         {
             DataMessage("Record a completed dataset with native TongueOut labels before training.", "No training data");
             return;
         }
-        if (!File.Exists(dataset.SessionPath) || !File.Exists(dataset.CapturePath) || !HasDatasetLabels(dataset))
+        // A selected recording can change between the queue scan and Train.
+        var dataset = ReadDataset(selected.Dataset.SessionPath, kind)?.Dataset;
+        if (dataset is null || !dataset.ReadyToTrain)
         {
-            DataMessage("The selected session, recording, or native reference labels are missing. Restore its files or record another dataset.",
-                "Dataset files are missing");
+            if (dataset is null || dataset.LabelsMissing)
+                DataMessage("The selected session, recording, or native reference labels are missing. Restore its files or record another dataset.",
+                    "Dataset files are missing");
+            else
+                DataMessage($"The selected recording is unavailable for training · {dataset.Status}. Review saved recordings or record another dataset.",
+                    "No training data");
             ReloadDatasetQueues();
             return;
         }

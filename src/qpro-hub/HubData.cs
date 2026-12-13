@@ -92,30 +92,31 @@ internal sealed partial class HubForm
     {
         try
         {
-            var node = JsonNode.Parse(File.ReadAllText(path))?.AsObject();
-            if (node is null) return null;
-            var sessionType = node["sessionType"]?.GetValue<string>() ?? string.Empty;
+            using var stream = File.OpenRead(path);
+            using var document = JsonDocument.Parse(stream);
+            var node = document.RootElement;
+            if (!node.TryGetProperty("sessionType", out var type) || type.GetString() is not string sessionType) return null;
             var kind = requestedKind ?? Enum.GetValues<TongueDatasetKind>()
                 .FirstOrDefault(candidate => HubTongueDatasetKind.MatchesSessionType(candidate, sessionType));
             if (!HubTongueDatasetKind.MatchesSessionType(kind, sessionType)) return null;
-            var completed = node["completed"]?.GetValue<bool>() ?? false;
+            var completed = node.TryGetProperty("completed", out var done) && done.GetBoolean();
             if (requireCompleted && !completed) return null;
             var capture = Regex.Replace(path, "\\.qpsession\\.json$", ".qpcap", RegexOptions.IgnoreCase);
             if (!File.Exists(capture)) return null;
             var fallback = "Dataset " + Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(path));
-            var displayName = node["displayName"]?.GetValue<string>()?.Trim();
-            var legacyDiagonalOnly = kind == TongueDatasetKind.Focused &&
-                HubTongueDatasetKind.IsLegacyDiagonalOnly(node["prompts"] as JsonArray);
+            var displayName = node.TryGetProperty("displayName", out var name) ? name.GetString()?.Trim() : null;
+            var summary = HubTongueDatasetKind.Summarize(node, kind);
+            bool labelsMissing = completed && summary.Kept > 0 && summary.Missing == 0 && !HasDatasetLabels(capture);
             return (kind, new DatasetInfo(path, capture, string.IsNullOrWhiteSpace(displayName) ? fallback : displayName,
-                (node["samples"] as JsonArray)?.Count ?? 0, completed, legacyDiagonalOnly));
+                summary.Kept, completed, summary.Legacy, summary.Poses, summary.Total, summary.Missing, labelsMissing));
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
         { return null; }
     }
 
-    private static bool HasDatasetLabels(DatasetInfo dataset)
+    private static bool HasDatasetLabels(string capturePath)
     {
-        try { return new FileInfo(Path.ChangeExtension(dataset.CapturePath, ".qplabel.jsonl")).Length > 0; }
+        try { return new FileInfo(Path.ChangeExtension(capturePath, ".qplabel.jsonl")).Length > 0; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
@@ -277,9 +278,8 @@ internal sealed partial class HubForm
 
     private void LoadQueue(ComboBox box, Label status, IReadOnlyList<DatasetInfo> all, string? previous, HashSet<string> trainedSessions)
     {
-        var untrained = all.Where(dataset => dataset.Completed && dataset.SampleCount > 0 &&
-            !trainedSessions.Contains(Path.GetFileName(dataset.SessionPath))).ToList();
-        var ready = untrained.Where(HasDatasetLabels).ToList();
+        var untrained = all.Where(dataset => !trainedSessions.Contains(Path.GetFileName(dataset.SessionPath))).ToList();
+        var ready = untrained.Where(dataset => dataset.ReadyToTrain).ToList();
         // ComboBox.Items.Clear does not raise SelectedIndexChanged when it
         // implicitly discards a selection. Update the bound Train button too.
         box.SelectedIndex = -1;
@@ -294,11 +294,11 @@ internal sealed partial class HubForm
             }
         }
         if (box.SelectedIndex < 0 && box.Items.Count > 0) box.SelectedIndex = 0;
-        var incomplete = all.Count(dataset => !dataset.Completed || dataset.SampleCount == 0);
-        var missingLabels = untrained.Count - ready.Count;
+        var incomplete = untrained.Count(dataset => !dataset.Completed || dataset.SampleCount == 0);
         status.Text = ready.Count > 0
             ? $"{ready.Count} dataset{(ready.Count == 1 ? string.Empty : "s")} ready to train"
-            : missingLabels > 0 ? "Queue empty · native reference labels missing"
+            : untrained.Any(dataset => dataset.LabelsMissing) ? "Queue empty · native reference labels missing"
+            : untrained.Any(dataset => dataset.MissingRequiredPoses > 0) ? "Queue empty · required poses missing"
             : incomplete > 0 ? $"Queue empty · {incomplete} incomplete" : "Queue empty — record first";
         status.ForeColor = ready.Count > 0 ? Good : Muted;
     }

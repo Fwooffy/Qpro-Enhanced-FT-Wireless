@@ -287,14 +287,26 @@ internal sealed record FileChoice(string Label, string Primary, string? Secondar
     public override string ToString() => Label;
 }
 
-internal sealed record DatasetInfo(string SessionPath, string CapturePath, string DisplayName, int SampleCount, bool Completed, bool LegacyDiagonalOnly = false);
+internal sealed record DatasetInfo(string SessionPath, string CapturePath, string DisplayName, int SampleCount,
+    bool Completed, bool LegacyDiagonalOnly, int? PoseCount, int? TotalPoses, int MissingRequiredPoses, bool LabelsMissing)
+{
+    public bool ReadyToTrain => Completed && SampleCount > 0 && MissingRequiredPoses == 0 && !LabelsMissing;
+    public string Status => !Completed ? "interrupted"
+        : SampleCount == 0 ? "no usable stills"
+        : MissingRequiredPoses > 0 ? "required poses missing"
+        : LabelsMissing ? "labels missing" : "ready";
+    public string StillCount => $"{SampleCount} {(SampleCount == 1 ? "still" : "stills")}";
+    public string CaptureSummary => $"{StillCount} kept" + (PoseCount is int count
+        ? TotalPoses is int total ? $" · {count} of {total} poses recorded" : $" · {count} {(count == 1 ? "pose" : "poses")} recorded"
+        : string.Empty);
+}
 
 internal sealed record DatasetChoice(DatasetInfo Dataset)
 {
-    public override string ToString() => $"{(Dataset.LegacyDiagonalOnly ? "Legacy diagonal-only · " : string.Empty)}{Dataset.DisplayName} · {Dataset.SampleCount} stills";
+    public override string ToString() => $"{(Dataset.LegacyDiagonalOnly ? "Legacy diagonal-only · " : string.Empty)}{Dataset.DisplayName} · {Dataset.StillCount}";
 }
 
 internal sealed record RecordedDatasetChoice(DatasetInfo Dataset, bool Trained)
 {
-    public override string ToString() => $"{(Dataset.LegacyDiagonalOnly ? "Legacy diagonal-only · " : string.Empty)}{Dataset.DisplayName} · {(Trained ? "trained" : Dataset.Completed ? "ready" : "incomplete")}";
+    public override string ToString() => $"{(Dataset.LegacyDiagonalOnly ? "Legacy diagonal-only · " : string.Empty)}{Dataset.DisplayName} · {(Trained ? "trained" : Dataset.Status)}";
 }

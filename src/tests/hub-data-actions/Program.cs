@@ -26,6 +26,7 @@ internal static class DataActionTests
         {
             TestModelActions(Directory.CreateDirectory(Path.Combine(temporary.FullName, "models-test")).FullName);
             TestPersonalize(Directory.CreateDirectory(Path.Combine(temporary.FullName, "data-test")).FullName);
+            TestCaptureWarnings(Directory.CreateDirectory(Path.Combine(temporary.FullName, "capture-warnings")).FullName);
             TestPlainPreview(Directory.CreateDirectory(Path.Combine(temporary.FullName, "preview-test")).FullName);
             Console.WriteLine($"PASS {_checks} Personalize and Model manager click checks");
             return 0;
@@ -190,6 +191,8 @@ internal static class DataActionTests
         {
             Click(form, kind.Record);
             var run = fixture.Workflows.Last();
+            Check(fixture.LastPrompt.Contains("2 stills kept · 1 of 2 poses recorded"),
+                "The naming prompt included an undone still or counted its pose.");
             Check(run.Script == "build-and-run.ps1" && run.Args.Contains(kind.Flag) &&
                 run.Args.Contains("-DirectVrchat") && Argument(run.Args, "-TrackingSource") == "VirtualDesktop",
                 "Record opened the wrong camera workflow.");
@@ -275,6 +278,51 @@ internal static class DataActionTests
         }
     }
 
+    private static void TestCaptureWarnings(string root)
+    {
+        var fixture = new Fixture(root);
+        fixture.WriteModel(8);
+        using var form = Open(fixture);
+        Click(form, "Personalize");
+        Click(form, "Show focused and full captures");
+        var log = Field<RichTextBox>(form, "_log");
+        var kind = CaptureKinds[1];
+        var saved = Field<ComboBox>(form, "_focusedRecordedDatasets");
+        var queue = Field<ComboBox>(form, kind.Field);
+        void Record(Action<string, JsonObject> modify, string status, string warning)
+        {
+            fixture.ModifyCapture = modify;
+            int start = log.TextLength;
+            Click(form, kind.Record);
+            string path = Argument(fixture.Workflows.Last().Args, "-RecordPath");
+            var item = saved.Items.Cast<RecordedDatasetChoice>().Single(row => row.Dataset.CapturePath == path);
+            Check(log.Text[start..].Contains(warning) && log.Text[start..].Contains("[WARNING]"),
+                $"Missing capture warning for {status}. {log.Text[start..]}");
+            Check(item.ToString().Contains(status) && !item.Dataset.ReadyToTrain && queue.Items.Count == 0 &&
+                !Button(form, kind.Train).Enabled && File.Exists(path) && File.Exists(item.Dataset.SessionPath),
+                $"The {status} recording was lost or offered for training.");
+        }
+        Record((_, journal) =>
+        {
+            foreach (var sample in journal["samples"]!.AsArray()) sample!["excluded"] = true;
+        }, "no usable stills", "No usable stills");
+        Record((_, journal) => journal["completed"] = false, "interrupted", "Recording interrupted");
+        Record((_, journal) => journal["missingRequiredPoses"] = 2, "required poses missing", "2 required poses are incomplete");
+        Record((path, _) => File.WriteAllText(Path.ChangeExtension(path, ".qplabel.jsonl"), ""),
+            "labels missing", "Native reference labels are missing");
+
+        fixture.ModifyCapture = null;
+        Click(form, kind.Record);
+        var selected = ((DatasetChoice)queue.SelectedItem!).Dataset;
+        var changed = JsonNode.Parse(File.ReadAllText(selected.SessionPath))!.AsObject();
+        changed["missingRequiredPoses"] = 1;
+        File.WriteAllText(selected.SessionPath, changed.ToJsonString());
+        int launches = fixture.Workflows.Count;
+        Click(form, kind.Train);
+        Check(fixture.Workflows.Count == launches && queue.Items.Count == 0 && !Button(form, kind.Train).Enabled,
+            "Training used a stale journal after a required pose was removed.");
+    }
+
     private static void TestPlainPreview(string root)
     {
         var fixture = new Fixture(root);
@@ -303,7 +351,8 @@ internal static class DataActionTests
         internal string Models => Path.Combine(root, "models");
         internal string ExportPath => Path.Combine(root, "fixture.qptonguemodel");
         internal string? PackagePath, SuggestedPackage, Name, Decoy;
-        internal string LastTitle = "", LastMessage = "";
+        internal string LastTitle = "", LastMessage = "", LastPrompt = "";
+        internal Action<string, JsonObject>? ModifyCapture;
         internal MessageBoxDefaultButton DefaultButton;
         internal bool Confirm = true, RuntimeReady = true;
         internal IReadOnlyList<string> Missing = [];
@@ -318,7 +367,7 @@ internal static class DataActionTests
                 DefaultButton = defaultButton;
                 return buttons == MessageBoxButtons.YesNo ? Confirm ? DialogResult.Yes : DialogResult.No : DialogResult.OK;
             },
-            (_, _, _) => Name,
+            (_, prompt, _) => { LastPrompt = prompt; return Name; },
             (_, suggested) => { SuggestedPackage = suggested; return PackagePath; },
             () => Task.FromResult(Missing),
             () => RuntimeReady,
@@ -356,9 +405,20 @@ internal static class DataActionTests
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, "synthetic recording");
-            File.WriteAllText(Path.ChangeExtension(path, ".qpsession.json"), JsonSerializer.Serialize(
-                new { sessionType = type, completed = true, samples = new[] { new { frameIndex = 0 } }, displayName }));
             if (labels) WriteLabels(path);
+            var journal = JsonSerializer.SerializeToNode(new
+            {
+                sessionType = type, completed = true, displayName,
+                prompts = new[] { new { name = "Pose A" }, new { name = "Pose B" } },
+                samples = new[]
+                {
+                    new { frameIndex = 0, promptIndex = 0, excluded = false },
+                    new { frameIndex = 1, promptIndex = 0, excluded = false },
+                    new { frameIndex = 2, promptIndex = 1, excluded = true },
+                },
+            })!.AsObject();
+            ModifyCapture?.Invoke(path, journal);
+            File.WriteAllText(Path.ChangeExtension(path, ".qpsession.json"), journal.ToJsonString());
         }
 
         internal void WriteLabels(string capture) =>

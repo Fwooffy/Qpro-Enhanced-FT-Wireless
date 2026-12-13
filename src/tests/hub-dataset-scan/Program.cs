@@ -38,6 +38,8 @@ internal static class DatasetScanTests
                 var old = Find(kind);
                 var current = snapshot.Cast<ITuple>().Where(entry => Equals(entry[0], kind)).Select(entry => entry[1]).ToArray();
                 if (!old.SequenceEqual(current) || old.Length != 16) throw new Exception("Snapshot changed dataset contents or ordering: " + kind);
+                if (old.Cast<DatasetInfo>().Any(dataset => dataset.SampleCount != 1500 || dataset.PoseCount is not null))
+                    throw new Exception("An older journal without pose identifiers reported invented pose counts.");
             }
             void Baseline() { foreach (var kind in Enum.GetValues<TongueDatasetKind>()) { Find(kind); Find(kind); } }
             void Optimized() { Read(); }
@@ -50,6 +52,39 @@ internal static class DatasetScanTests
             }
             double Median(List<double> values) => values.Order().ElementAt(values.Count / 2);
             Console.WriteLine($"PASS: all kinds, unknown/corrupt exclusion, ordering; 64 sessions x 1500 samples, 9 paired warm runs. Six-scan median={Median(oldTimes):F2} ms; shared-scan median={Median(newTimes):F2} ms.");
+
+            string stemPath = Path.Combine(root, "captures", "focused");
+            File.WriteAllText(stemPath + ".qpcap", "fixture");
+            File.WriteAllText(stemPath + ".qplabel.jsonl", "fixture");
+            DatasetInfo? Scan(string json)
+            {
+                File.WriteAllText(stemPath + ".qpsession.json", json);
+                return Find(TongueDatasetKind.Focused).Cast<DatasetInfo>().SingleOrDefault(d => d.CapturePath == stemPath + ".qpcap");
+            }
+            const string focused = "tongue-stereo-arc-v3";
+            var original = Scan(JsonSerializer.Serialize(new
+            {
+                sessionType = focused, completed = true,
+                prompts = Enumerable.Range(0, 10).Select(index => new { name = $"Arc {index}" }),
+                samples = new[] { new { frameIndex = 0 } },
+            }));
+            if (original is not { LegacyDiagonalOnly: true, ReadyToTrain: true, PoseCount: null })
+                throw new Exception("Original focused recordings lost their legacy routing.");
+
+            var expanded = Scan(JsonSerializer.Serialize(new
+            {
+                sessionType = focused, completed = true,
+                prompts = new[] { new { name = "Mid diagonal upper-left", minimum_captures = 4 } },
+                samples = Enumerable.Range(0, 4).Select(index => new { frameIndex = index, promptIndex = 0, excluded = index == 3 }),
+            }));
+            if (expanded is not { SampleCount: 3, PoseCount: 1, MissingRequiredPoses: 1, ReadyToTrain: false })
+                throw new Exception("A focused recording made before the summary field counted an undone still.");
+            foreach (var bad in new[] { """{"excluded":"false"}""", """{"promptIndex":-1}""", """{"promptIndex":1e50}""", "null" })
+            {
+                string journal = $$$"""{"sessionType":"tongue-stereo-arc-v3","completed":true,"samples":[{{{bad}}}]}""";
+                if (Scan(journal) is not null) throw new Exception("Malformed sample was accepted: " + bad);
+            }
+            Console.WriteLine("PASS: legacy pose counts, diagonal-only routing, focused minimums, malformed samples.");
         }
         finally { Directory.Delete(root, true); }
     }
