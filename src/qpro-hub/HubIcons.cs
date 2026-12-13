@@ -5,6 +5,7 @@ namespace QproFaceTracking.Hub;
 internal enum HubIcon
 {
     None, Setup, Headset, Sliders, Models, Activity, Eyes, LowerFace, Controller, Desktop, Module, Speaker,
+    Profile, Settings, Cheeks,
 }
 
 // Small decorative cues share a 24-unit grid. Drawing at the destination size
@@ -49,6 +50,25 @@ internal static class HubIcons
                 case HubIcon.Sliders:
                     Line(3, 6, 21, 6); Line(3, 12, 21, 12); Line(3, 18, 21, 18);
                     Line(8, 3.5F, 8, 8.5F); Line(16, 9.5F, 16, 14.5F); Line(10, 15.5F, 10, 20.5F);
+                    break;
+                case HubIcon.Profile:
+                    graphics.DrawEllipse(pen, 8, 3, 8, 8);
+                    graphics.DrawArc(pen, 4, 14, 16, 13, 180, 180);
+                    break;
+                case HubIcon.Settings:
+                    graphics.DrawEllipse(pen, 8.5F, 8.5F, 7, 7);
+                    graphics.DrawPolygon(pen, new PointF[] {
+                        new(10, 2), new(14, 2), new(15, 5), new(18, 6), new(20, 6),
+                        new(22, 10), new(20, 12), new(22, 14), new(20, 18), new(18, 18),
+                        new(15, 19), new(14, 22), new(10, 22), new(9, 19), new(6, 18),
+                        new(4, 18), new(2, 14), new(4, 12), new(2, 10), new(4, 6),
+                        new(6, 6), new(9, 5)
+                    });
+                    break;
+                case HubIcon.Cheeks:
+                    graphics.DrawEllipse(pen, 3, 3, 18, 18);
+                    Line(8, 10, 8, 11); Line(16, 10, 16, 11);
+                    graphics.DrawArc(pen, 8, 11, 8, 6, 25, 130);
                     break;
                 case HubIcon.Models:
                     Lines(new(3, 7), new(12, 3), new(21, 7), new(12, 11), new(3, 7));

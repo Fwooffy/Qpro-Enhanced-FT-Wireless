@@ -140,16 +140,16 @@ internal sealed partial class HubForm : Form
     internal static readonly Color LinkText = Color.FromArgb(0xA2, 0xD2, 0xA4);
     internal static readonly Color NavigationAccent = Color.FromArgb(0xB0, 0x8A, 0x5D);
 #else
-    internal static readonly Color Background = Color.FromArgb(33, 57, 66);      // #213942
-    internal static readonly Color Panel = Color.FromArgb(25, 47, 55);           // #192F37
-    internal static readonly Color Inset = Color.FromArgb(17, 35, 42);
-    internal static readonly Color Raised = Color.FromArgb(44, 75, 85);          // #2C4B55
-    internal static readonly Color Selected = Color.FromArgb(52, 92, 101);       // #345C65
-    internal static readonly Color RaisedHover = Color.FromArgb(59, 98, 108);    // #3B626C
-    internal static readonly Color Border = Color.FromArgb(82, 124, 132);        // #527C84
+    internal static readonly Color Background = Color.FromArgb(22, 29, 33);
+    internal static readonly Color Panel = Color.FromArgb(31, 41, 46);
+    internal static readonly Color Inset = Color.FromArgb(23, 33, 38);
+    internal static readonly Color Raised = Color.FromArgb(43, 56, 62);
+    internal static readonly Color Selected = Color.FromArgb(40, 64, 66);
+    internal static readonly Color RaisedHover = Color.FromArgb(54, 70, 76);
+    internal static readonly Color Border = Color.FromArgb(83, 103, 110);
     internal static readonly Color ControlOutline = Border;
     internal static readonly Color Accent = Color.FromArgb(114, 208, 198);       // #72D0C6
-    internal static readonly Color Muted = Color.FromArgb(201, 220, 222);        // #C9DCDE
+    internal static readonly Color Muted = Color.FromArgb(180, 197, 201);
     internal static readonly Color DisabledText = Color.FromArgb(167, 189, 195);
     internal static readonly Color Good = Color.FromArgb(145, 228, 184);         // #91E4B8
     internal static readonly Color Warning = Color.FromArgb(240, 208, 138);      // #F0D08A
@@ -162,7 +162,7 @@ internal sealed partial class HubForm : Form
     internal static readonly Color PrimaryPressed = Color.FromArgb(81, 181, 174);
     internal static readonly Color DestructiveHover = Color.FromArgb(68, 43, 47);
     internal static readonly Color LinkText = Accent;
-    internal static readonly Color ShellSurface = Panel;
+    internal static readonly Color ShellSurface = Color.FromArgb(18, 25, 29);
     internal static readonly Color NavigationAccent = Accent;
 #endif
     private static readonly string UiFontName = ResolveUiFontName();
@@ -222,6 +222,9 @@ internal sealed partial class HubForm : Form
             // Present completed descendant painting together, including native
             // ComboBox and RichEdit windows outside the local managed buffers.
             parameters.ExStyle |= 0x02000000; // WS_EX_COMPOSITED
+            // Offscreen preview windows must never receive keyboard input from
+            // the desktop during minimize/restore or synthetic resize passes.
+            if (_previewOnly && !ShowInTaskbar) parameters.ExStyle |= 0x08000000; // WS_EX_NOACTIVATE
             return parameters;
         }
     }

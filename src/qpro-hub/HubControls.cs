@@ -355,6 +355,7 @@ internal sealed class DarkButton : Button
     public DarkButton()
     {
         FlatStyle = FlatStyle.Flat;
+        Cursor = Cursors.Hand;
         UseVisualStyleBackColor = false;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
     }
@@ -398,12 +399,12 @@ internal sealed class DarkButton : Button
             : _hovered ? HubForm.PrimaryHover : HubForm.PrimaryFill;
         else if (_pressed) fillColor = HubForm.Accent;
         else if (_hovered && Enabled) fillColor = destructive ? HubForm.DestructiveHover : HubForm.RaisedHover;
-        e.Graphics.Clear(fillColor);
         var borderColor = OutlineColor.IsEmpty ? (primary && Enabled || Emphasized ? HubForm.Accent
             : destructive && Enabled ? HubForm.Bad : HubForm.ControlOutline) : OutlineColor;
         var borderWidth = Emphasized ? Math.Max(2, OutlineWidth) : OutlineWidth;
         var drawBorder = !navigation && !quiet;
 #if QPRO_REMOTE_CLICKER
+        e.Graphics.Clear(fillColor);
         drawBorder = true;
         if (!Enabled)
         {
@@ -413,23 +414,45 @@ internal sealed class DarkButton : Button
         else if (Emphasized && BackColor == HubForm.Selected) borderColor = HubForm.NavigationAccent;
         else if (_hovered && OutlineColor.IsEmpty && !destructive) borderColor = HubForm.FocusRing;
         borderWidth = LogicalToDeviceUnits(borderWidth);
-#endif
         if (drawBorder && Width > borderWidth && Height > borderWidth)
         {
-#if QPRO_REMOTE_CLICKER
             using var border = new Pen(borderColor, borderWidth) { Alignment = PenAlignment.Inset };
             e.Graphics.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
-#else
-            using var border = new Pen(borderColor, borderWidth);
-            var inset = borderWidth > 1 ? 1 : 0;
-            e.Graphics.DrawRectangle(border, inset, inset, Width - (inset * 2 + 1), Height - (inset * 2 + 1));
-#endif
         }
+#else
+        if (drawBorder || navigation && (Emphasized || _hovered || _pressed))
+        {
+            var surface = Parent?.BackColor ?? HubForm.Panel;
+            e.Graphics.Clear(surface);
+            var stroke = drawBorder ? Math.Max(1, LogicalToDeviceUnits(borderWidth)) : 0;
+            if (Width <= stroke || Height <= stroke) return;
+            var bounds = new RectangleF(stroke / 2f, stroke / 2f, Width - stroke, Height - stroke);
+            var radius = Math.Min(LogicalToDeviceUnits(8), Math.Min(bounds.Width, bounds.Height) / 2f);
+            using var outline = new GraphicsPath();
+            outline.AddRoundedRectangle(bounds, new SizeF(radius, radius));
+            using var fill = new SolidBrush(Enabled ? fillColor : HubForm.Inset);
+            var smoothing = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.FillPath(fill, outline);
+            if (drawBorder)
+            {
+                using var border = new Pen(!Enabled ? HubForm.Raised : borderColor, stroke);
+                e.Graphics.DrawPath(border, outline);
+            }
+            e.Graphics.SmoothingMode = smoothing;
+        }
+        else e.Graphics.Clear(fillColor);
+#endif
         if (navigation && Emphasized)
         {
             using var marker = new SolidBrush(HubForm.NavigationAccent);
             var markerWidth = Math.Max(2, (int)Math.Ceiling(3F * DeviceDpi / 96F));
+#if QPRO_REMOTE_CLICKER
             e.Graphics.FillRectangle(marker, 0, 0, markerWidth, Height);
+#else
+            var markerHeight = Math.Min(Height, LogicalToDeviceUnits(22));
+            e.Graphics.FillRectangle(marker, 0, (Height - markerHeight) / 2, markerWidth, markerHeight);
+#endif
         }
         var textColor = !Enabled ? HubForm.DisabledText : primary ? HubForm.PrimaryText
             : _pressed ? HubForm.Background : destructive ? HubForm.Bad : quiet ? HubForm.LinkText : HubForm.TextPrimary;
@@ -441,17 +464,24 @@ internal sealed class DarkButton : Button
             var iconSize = 18 * scale;
             var selectedIcon = navigation ? HubForm.NavigationAccent : HubForm.Accent;
             HubIcons.Draw(e.Graphics, Icon,
-                new RectangleF(12 * scale, (Height - iconSize) / 2, iconSize, iconSize),
-                !Enabled || _pressed ? textColor : Emphasized ? selectedIcon : HubForm.Muted);
-            var textLeft = (int)Math.Ceiling(40 * scale);
-            textBounds = new Rectangle(textLeft, 0, Math.Max(0, Width - textLeft - (int)Math.Ceiling(10 * scale)), Height);
+                new RectangleF((quiet ? 2 : 12) * scale, (Height - iconSize) / 2, iconSize, iconSize),
+                !Enabled || _pressed ? textColor : Emphasized || quiet ? selectedIcon : HubForm.Muted);
+            var textLeft = (int)Math.Ceiling((quiet ? 30 : 40) * scale);
+            textBounds = new Rectangle(textLeft, 0, Math.Max(0, Width - textLeft - (int)Math.Ceiling((quiet ? 32 : 10) * scale)), Height);
             textAlignment = TextFormatFlags.Left;
         }
-        else if (quiet)
+        if (quiet)
         {
             var scale = DeviceDpi / 96F;
             int Px(int value) => Math.Max(1, (int)Math.Ceiling(value * scale));
-            var x = Px(10); var y = Height / 2;
+            var row = Icon != HubIcon.None;
+            var x = row ? Width - Px(15) : Px(10);
+            var y = Height / 2;
+            if (row)
+            {
+                using var divider = new Pen(Color.FromArgb(100, HubForm.Border));
+                e.Graphics.DrawLine(divider, Px(2), 0, Width - Px(2), 0);
+            }
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var chevron = new Pen(textColor, Math.Max(1F, 1.5F * scale));
             var expanded = Text.StartsWith("Hide ", StringComparison.Ordinal);
@@ -459,10 +489,18 @@ internal sealed class DarkButton : Button
                 e.Graphics.DrawLines(chevron, [new Point(x - Px(4), y - Px(2)), new Point(x, y + Px(2)), new Point(x + Px(4), y - Px(2))]);
             else
                 e.Graphics.DrawLines(chevron, [new Point(x - Px(2), y - Px(4)), new Point(x + Px(2), y), new Point(x - Px(2), y + Px(4))]);
-            textBounds = new Rectangle(Px(24), 0, Math.Max(0, Width - Px(30)), Height);
+            if (!row) textBounds = new Rectangle(Px(24), 0, Math.Max(0, Width - Px(30)), Height);
             textAlignment = TextFormatFlags.Left;
         }
-        TextRenderer.DrawText(e.Graphics, Text, Font, textBounds, textColor,
+        var caption = Text;
+#if !QPRO_REMOTE_CLICKER
+        // The chevron already communicates disclosure state. Keep the full
+        // verb on the button for screen readers and keyboard automation.
+        if (quiet && caption.Length > 5 && (caption.StartsWith("Show ", StringComparison.Ordinal) ||
+            caption.StartsWith("Hide ", StringComparison.Ordinal)))
+            caption = char.ToUpperInvariant(caption[5]) + caption[6..];
+#endif
+        TextRenderer.DrawText(e.Graphics, caption, Font, textBounds, textColor,
             textAlignment | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
             (UseMnemonic ? TextFormatFlags.Default : TextFormatFlags.NoPrefix));
         // User-painted buttons must draw their own keyboard focus cue.
@@ -601,7 +639,7 @@ internal sealed class DarkSlider : Control
     }
 
     protected override bool IsInputKey(Keys keyData) =>
-        (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down
+        (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown
         || base.IsInputKey(keyData);
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
     protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
@@ -616,10 +654,15 @@ internal sealed class DarkSlider : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        int page = Math.Max(SmallChange, (Maximum - Minimum) / 10);
         int change = e.KeyCode switch
         {
             Keys.Left or Keys.Down => -Math.Max(1, SmallChange),
             Keys.Right or Keys.Up => Math.Max(1, SmallChange),
+            Keys.Home => Minimum - Value,
+            Keys.End => Maximum - Value,
+            Keys.PageUp => page,
+            Keys.PageDown => -page,
             _ => 0
         };
         if (change == 0) return;
