@@ -44,6 +44,11 @@ void Expect(string evidence, string expected, string action = "Setup")
     failureChecks++;
 }
 Expect("device unauthorized", "permission");
+Expect("ADB server ready\nserial\tunauthorized usb:1", "permission");
+Expect("System.UnauthorizedAccessException: Access to the path 'runtime' is denied.", "file access");
+Expect("PermissionError: [WinError 5] Access is denied", "file access");
+Expect("HTTP Error 401: Unauthorized", "download was refused");
+Expect("Failed to download a package (401 Unauthorized)", "download was refused");
 Expect("Grant Magisk Superuser access", "root access");
 Expect("Unsupported tracking-engine size", "not compatible");
 Expect("Controller ABI is ambiguous", "not compatible");
@@ -102,6 +107,17 @@ Expect("ModuleNotFoundError: No module named 'tongue_visibility_calibration'", "
 Expect("ModuleNotFoundError: No module named 'cv2'", "runtime package");
 Expect("ModuleNotFoundError: No module named 'torchgen'", "runtime package", "AMD ROCm and PyTorch");
 Expect("ModuleNotFoundError: No module named 'frida'", "runtime package", "Hand/controller components");
+foreach (var (module, action, location) in new[] {
+    ("frida", "Hand/controller components", "Settings > Optional features > Hands setup and uninstall"),
+    ("torch", "AMD ROCm and PyTorch", "Settings > Optional features > AMD setup"),
+    ("cv2", "Camera tracking", "Native + extra tracking in First-time setup"),
+})
+{
+    var diagnosis = HubActionFailure.Explain(action, "exit 1", $"ModuleNotFoundError: No module named '{module}'");
+    if (!diagnosis.NextStep.Contains(location))
+        throw new Exception("Missing package points to an unrelated setup screen: " + diagnosis.NextStep);
+    failureChecks++;
+}
 Expect("Missing Qpro script: C:\\QproFixture\\train_tongue_model.py", "file is missing");
 Expect("The Qpro Virtual Desktop module was not found in its current module folder: C:\\QproFixture\\CustomLibs\\d6a8eeb2-3490-4d4f-bec1-9d5909da08ea. Close VRCFaceTracking, install the Qpro Virtual Desktop module in First-time setup, then reopen VRCFaceTracking.", "module needs installation or repair");
 Expect("The Qpro Steam Link VRCFaceTracking module is not installed. Close VRCFaceTracking, use First-time setup > Install Steam Link module, then reopen VRCFaceTracking.", "module needs installation or repair");

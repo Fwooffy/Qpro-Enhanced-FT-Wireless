@@ -12,7 +12,7 @@ internal sealed record HubActionFailure(string Title, string Detail, string Next
             !line.StartsWith("WARNING: Existing ROCm packages need installation or repair:", StringComparison.Ordinal)));
         bool Has(string text) => evidence.Contains(text, StringComparison.OrdinalIgnoreCase);
         bool Matches(string pattern) => Regex.IsMatch(evidence, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        if (Has("unauthorized") || Has("debugging authorization"))
+        if (Has("debugging authorization") || Matches(@"\b(?:device|headset|Quest(?: Pro)?|adb(?:\.exe)?)\b[^\r\n]{0,100}\bunauthorized\b|\tunauthorized\b"))
             return new("Headset permission is needed", "ADB has not been authorized by the headset.", "Put on the headset, allow USB debugging, then reconnect and retry.");
         if (Has("root access was not granted") || Has("Grant Magisk Superuser access") ||
             Has("could not verify Magisk root") || Has("Superuser permission denied"))
@@ -27,7 +27,7 @@ internal sealed record HubActionFailure(string Title, string Detail, string Next
         if (!unsupportedHands && (Has("Enable headset hand tracking") ||
             Matches(@"could not verify (?:hand_tracking_enabled|multimodal_hands_and_controllers_enabled)|Could not read one supported current-user value for (?:hand_tracking_enabled|multimodal_hands_and_controllers_enabled|simultaneous_hands_and_controllers_mode)|Headset current-user setting simultaneous_hands_and_controllers_mode must be 1")))
             return new("Hand/controller settings could not be verified", "Qpro could not confirm the headset settings needed for simultaneous hands and controllers. This result does not establish that the tracking adapter is unsupported.",
-                "Check the headset connection and root access. Enable Quest hand tracking and Singularity's Simultaneous Hands & Controllers, reconnect Virtual Desktop, then check compatibility again. Live optical input and adapter checks still need to pass.");
+                "Check the headset connection and root access. Turn on Automatically switch between controllers and hands in Quest Hands & Eyes and Simultaneous Hands & Controllers in Singularity. Reconnect Virtual Desktop and check compatibility again. Live optical input and adapter checks still need to pass.");
         if (Has("Unsupported tracking-engine") || Has("validated eye profile") || unsupportedHands || Has("HANDS_INCOMPATIBLE"))
             return new(action + " is not compatible with this version", "The exact runtime version or engine has not passed this feature's compatibility checks.", "Keep this feature off and copy diagnostics with the exact build. Other tracking features have their own checks.");
         if (Has("This prepared tongue cache uses an older native TongueOut mapping"))
@@ -80,6 +80,12 @@ internal sealed record HubActionFailure(string Title, string Detail, string Next
             return new("Controller removal needs attention", "Controller removal could not be completed. The Activity log states whether the original files were restored or kept in a recovery folder.", "Keep SteamVR closed. Review the recovery path in Activity and repair the controller add-on before using controller input.");
         if (Has("Close SteamVR before installing") || Has("SteamVR is still open") || Has("SteamVR must be closed"))
             return new("SteamVR is still open", "The controller add-on cannot be changed safely while SteamVR is running.", "Close SteamVR, wait for it to exit, then retry.");
+        if (Has("UnauthorizedAccessException") || Has("WinError 5]") || Has("Access to the path") && Has("is denied"))
+            return new("Windows denied file access", "Companion could not read or change a file needed for this action.",
+                "Close apps using the file and check the folder permissions shown in Activity. If the release is in a protected folder, extract a fresh copy to a folder you can write to.");
+        if (Matches(@"\b(?:HTTP(?:/\d(?:\.\d)?)?(?: Error)?\s*[:(]?\s*401|401\s*(?:[:(-]\s*)?Unauthorized)\b"))
+            return new("The download was refused", "The server returned HTTP 401 while Companion was requesting a file.",
+                "Check the download address in Activity and whether your network requires a sign-in. Retry the update once you have access.");
         if (Has("WinError 206") || Has("filename or extension is too long") || Has("path-length failure"))
             return new("A Windows file path is too long", "Windows could not create a required library file at this location.", "Retry ROCm using a short Qpro-only storage folder. Existing captures and environments should be kept.");
         if (Has("DLL load failed") || Has("WinError 126") || Has("WinError 1114") || Has("Windows native dependency could not load"))
@@ -90,11 +96,13 @@ internal sealed record HubActionFailure(string Title, string Detail, string Next
             var name = missingModule.Groups["name"].Value.Split('.')[0];
             if (name is "torch" or "torchgen" or "torchvision" or "torchaudio" or "cv2" or "numpy" or "frida")
             {
-                var component = name == "frida" ? "Hand/controller components" :
-                    action.Contains("ROCm", StringComparison.OrdinalIgnoreCase) || Has("AMD PyTorch") || Has("Selected AMD ROCm")
-                        ? "AMD ROCm and PyTorch" : "PC runtime";
+                var recovery = name == "frida"
+                    ? "Close SteamVR and reinstall the controller components in Settings > Optional features > Hands setup and uninstall."
+                    : action.Contains("ROCm", StringComparison.OrdinalIgnoreCase) || Has("AMD PyTorch") || Has("Selected AMD ROCm")
+                        ? "Retry ROCm in Settings > Optional features > AMD setup."
+                        : "Choose Native + extra tracking in First-time setup and install the PC runtime again.";
                 return new("A runtime package needs installation or repair", "Python could not import the required package '" + name + "' from Qpro's selected environment.",
-                    "Retry " + component + " setup in First-time setup. Keep your models and captures; copy diagnostics if the package still cannot be imported.");
+                    recovery + " If the import still fails, copy diagnostics from Activity.");
             }
             return new("A Python module could not be imported", "Python could not find '" + name + "'. The complete Activity log identifies the script and environment that requested it.",
                 "Extract the entire ready-to-run release ZIP into a new folder and retry Install runtime. Keep your models and captures, and copy diagnostics if it repeats.");
