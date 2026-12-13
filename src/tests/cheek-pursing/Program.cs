@@ -99,13 +99,15 @@ sealed class Fixture : IDisposable
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private readonly TrackingModule _module;
+    private readonly MemoryMappedFile _map;
     private readonly MemoryMappedViewAccessor _view;
     private long _time = 1000;
 
     internal Fixture(string style)
     {
+        string mapName = "QproCheekTest." + Guid.NewGuid().ToString("N");
         _module = (TrackingModule)Activator.CreateInstance(typeof(TrackingModule), Private,
-            binder: null, args: [new Func<long>(() => _time), "QproCheekTest." + Guid.NewGuid().ToString("N")], culture: null)!;
+            binder: null, args: [new Func<long>(() => _time), mapName], culture: null)!;
         for (Type? type = _module.GetType(); type is not null; type = type.BaseType)
         {
             foreach (FieldInfo field in type.GetFields(Private | BindingFlags.Public | BindingFlags.DeclaredOnly))
@@ -114,10 +116,8 @@ sealed class Fixture : IDisposable
                 if (property.CanWrite && typeof(ILogger).IsAssignableFrom(property.PropertyType))
                     property.SetValue(_module, NullLogger.Instance);
         }
-        MemoryMappedFile map = MemoryMappedFile.CreateNew(null, 360);
-        _view = map.CreateViewAccessor();
-        Set("_map", map);
-        Set("_view", _view);
+        _map = MemoryMappedFile.CreateNew(mapName, 360);
+        _view = _map.CreateViewAccessor();
         Set("_wasActive", true);
         Set("_needsExpression", true);
         Set("_cheekSessionActive", true);
@@ -154,5 +154,5 @@ sealed class Fixture : IDisposable
     }
 
     private void Set(string name, object? value) => typeof(TrackingModule).GetField(name, Private)!.SetValue(_module, value);
-    public void Dispose() => _module.Teardown();
+    public void Dispose() { _module.Teardown(); _view.Dispose(); _map.Dispose(); }
 }

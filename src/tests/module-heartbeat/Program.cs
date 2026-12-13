@@ -224,13 +224,14 @@ sealed class ModuleFixture : IDisposable
     private readonly ModuleHeartbeatPublisher _publisher;
     private MemoryMappedFile? _map;
     private MemoryMappedViewAccessor? _view;
+    private readonly string _mapName = "QproHeartbeatTest." + Guid.NewGuid().ToString("N");
     internal long Time = Environment.TickCount64;
     internal TrackingModule Module { get; }
     internal SteamOscSource? Steam { get; }
     internal ModuleFixture(bool steam)
     {
         _publisher = new("unused", steam, new string('A', 64), 123, 456, (_, json) => _writes.Enqueue(json));
-        Module = new(() => Time, "QproHeartbeatTest." + Guid.NewGuid().ToString("N"));
+        Module = new(() => Time, _mapName);
         for (Type? type = Module.GetType(); type is not null; type = type.BaseType)
         {
             foreach (var field in type.GetFields(Private | BindingFlags.Public | BindingFlags.DeclaredOnly))
@@ -256,12 +257,16 @@ sealed class ModuleFixture : IDisposable
     }
     internal void Native(float browLeft = 0, float smileLeft = 0, float smileRight = 0)
     {
-        _map = MemoryMappedFile.CreateNew(null, 360); _view = _map.CreateViewAccessor();
+        if (_view is null)
+        {
+            _map = MemoryMappedFile.CreateNew(_mapName, 360);
+            _view = _map.CreateViewAccessor();
+        }
         var bytes = new byte[360]; bytes[0] = 3; bytes[1] = bytes[292] = bytes[293] = 1;
         BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(4, 4), browLeft);
         BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(4 + 32 * 4, 4), smileLeft);
         BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(4 + 33 * 4, 4), smileRight);
-        _view.WriteArray(0, bytes, 0, bytes.Length); Set("_map", _map); Set("_view", _view);
+        _view.WriteArray(0, bytes, 0, bytes.Length);
     }
     public void Dispose() { Module.Teardown(); _sender.Dispose(); _view?.Dispose(); _map?.Dispose(); }
 }

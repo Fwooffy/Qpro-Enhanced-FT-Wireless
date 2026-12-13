@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
-using System.IO.MemoryMappedFiles;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
@@ -41,7 +40,7 @@ public sealed class TrackingModule : ExtTrackingModule
     private static readonly (int Source, int[] Targets)[] ExpressionMap =
     [
         (8, [67]), (9, [66]),
-        (10, [65]), (11, [64]), (24, [22]), (25, [24]),
+        (10, [65]), (11, [64]), (25, [24]),
         (26, [23]), (27, [25]), (30, [61]), (31, [60]),
         (34, [39]), (35, [37]),
         (36, [38]), (37, [36]), (38, [69]), (39, [68]),
@@ -69,8 +68,6 @@ public sealed class TrackingModule : ExtTrackingModule
 
     private readonly byte[] _first = new byte[StateBytes];
     private readonly byte[] _second = new byte[StateBytes];
-    private MemoryMappedFile? _map;
-    private MemoryMappedViewAccessor? _view;
     private UdpClient? _gazeSocket;
     private UdpClient? _tongueSocket;
     private UdpClient? _pupilSocket;
@@ -100,6 +97,9 @@ public sealed class TrackingModule : ExtTrackingModule
     private readonly SmirkTracker _smirkTracker = new();
     private EyebrowSettings _eyebrowSettings = EyebrowPreference.Default;
     private EyebrowWeights? _lastBrowOutput;
+    private readonly NativeLipOutputState _nativeLipOutput = new();
+    private readonly NativeJawContinuity _jawContinuity = new();
+    private float? _lastNativeJawOutput;
     private long _nextEyebrowSettingsCheckTick;
     private readonly Func<long> _tickClock;
     private readonly string _mapName;
@@ -124,6 +124,7 @@ public sealed class TrackingModule : ExtTrackingModule
     private float _rightGazeY;
     private readonly float[] _tongueValues = new float[NativeTongueMapping.SlotCount];
     private bool _tongueDirty;
+    private bool _cameraMouthEvidence;
     private float _leftPupilMm;
     private float _rightPupilMm;
 
@@ -253,7 +254,7 @@ public sealed class TrackingModule : ExtTrackingModule
         }
 
         if (!_useSteamLink)
-            TryOpenMap();
+            _ = TryReadState();
         Logger.LogInformation(
             "Quest Pro combined bridge initialized: source={Source}, eye={Eye}, face={Face}; Qpro gaze freshness={Timeout} ms",
             _useSteamLink ? "Steam Link OSC 9015" : "Virtual Desktop", _needsEye,
@@ -270,6 +271,7 @@ public sealed class TrackingModule : ExtTrackingModule
 
     private void UpdateInputs()
     {
+        if (!_needsExpression) ResetNativeMouthHistory();
         if (!_needsEye && !_needsExpression) { _lastBrowOutput = null; Thread.Sleep(10); return; }
         if (Status != ModuleState.Active)
         {
@@ -314,7 +316,12 @@ public sealed class TrackingModule : ExtTrackingModule
 
         Span<float> expressions = stackalloc float[ExpressionCount];
         for (int index = 0; index < ExpressionCount; ++index)
-            expressions[index] = BitConverter.ToSingle(_second, ExpressionOffset + index * 4);
+        {
+            float value = BitConverter.ToSingle(_second, ExpressionOffset + index * 4);
+            // Match Direct's native input boundary before derived expressions
+            // or smoothing history can observe malformed shared-memory values.
+            expressions[index] = float.IsFinite(value) ? Math.Clamp(value, 0.0f, 1.0f) : 0.0f;
+        }
 
         byte faceFlags = _second[0];
         bool lowerFaceAvailable = (faceFlags & 1) != 0;
@@ -332,7 +339,12 @@ public sealed class TrackingModule : ExtTrackingModule
                 UpdateMouth(expressions, faceFlags, NativeFaceSource.VirtualDesktop);
             else
             {
-                UpdateTongueOutput(expressions, faceFlags, NativeFaceSource.VirtualDesktop, nativeAvailable: false);
+                _nativeLipOutput.Release();
+                long now = _tickClock();
+                OverlayOutput tongueOutput = _tongueOverlay.Resolve(now, nativeAvailable: false);
+                UpdateNativeJaw(false, 0.0f, tongueOutput, now);
+                UpdateTongueOutput(expressions, faceFlags, NativeFaceSource.VirtualDesktop,
+                    tongueOutput);
                 UpdateCheekOutput(default, nativeAvailable: false);
                 UpdateCheekSuckOutput(default, nativeAvailable: false);
             }
@@ -373,26 +385,6 @@ public sealed class TrackingModule : ExtTrackingModule
         _steamSource = null;
         _steamLabelSocket?.Dispose();
         _steamLabelSocket = null;
-        _view?.Dispose();
-        _view = null;
-        _map?.Dispose();
-        _map = null;
-    }
-
-    private void TryOpenMap()
-    {
-        if (_view is not null)
-            return;
-        try
-        {
-            _map = MemoryMappedFile.OpenExisting(_mapName, MemoryMappedFileRights.Read);
-            _view = _map.CreateViewAccessor(0, StateBytes, MemoryMappedFileAccess.Read);
-        }
-        catch (FileNotFoundException)
-        {
-            _map?.Dispose();
-            _map = null;
-        }
     }
 
     private void PublishHeartbeat(string state, bool force = false)
@@ -414,20 +406,12 @@ public sealed class TrackingModule : ExtTrackingModule
 
     private bool TryReadState()
     {
-        TryOpenMap();
-        if (_view is null)
-            return false;
         try
         {
-            _view.ReadArray(0, _first, 0, StateBytes);
-            Thread.MemoryBarrier();
-            _view.ReadArray(0, _second, 0, StateBytes);
-            return _first.AsSpan().SequenceEqual(_second);
+            return VirtualDesktopFaceMap.ReadStable(_mapName, _first, _second);
         }
-        catch (ObjectDisposedException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
         {
-            _view = null;
-            _map = null;
             return false;
         }
     }
@@ -473,7 +457,7 @@ public sealed class TrackingModule : ExtTrackingModule
         if (_needsEye)
             UpdateSteamEyes(upperValues, now);
         if (_needsEye || _needsExpression)
-            UpdateBrowExpressions(upperValues);
+            UpdateBrowExpressions(upperValues, available: upperFaceAvailable);
         if (_needsExpression)
             UpdateMouth(lowerValues, 3, NativeFaceSource.SteamLink, lowerFaceAvailable);
         if (faceFresh)
@@ -670,7 +654,10 @@ public sealed class TrackingModule : ExtTrackingModule
                     _tongueValues[index] = float.IsFinite(value) ? Math.Clamp(value, 0.0f, 1.0f) : 0.0f;
                 }
                 _tongueDirty = true;
-                _tongueOverlay.Receive(_tickClock(), (packet[5] & 1) != 0 && valid);
+                bool enabled = (packet[5] & 1) != 0 && valid;
+                if (!enabled) _jawContinuity.Reset();
+                _cameraMouthEvidence = enabled && (packet[5] & NativeLipMapping.CameraMouthEvidenceFlag) != 0;
+                _tongueOverlay.Receive(_tickClock(), enabled);
             }
         }
         catch (SocketException error) when (
@@ -776,13 +763,23 @@ public sealed class TrackingModule : ExtTrackingModule
     }
 
     private void UpdateMouth(ReadOnlySpan<float> values, byte faceFlags, NativeFaceSource source,
-        bool nativeTongueAvailable = true)
+        bool nativeFaceAvailable = true)
     {
         // Both sources use the same XR_FB indices for direct face shapes.
         long frameTickMs = _tickClock();
+        OverlayOutput tongueOutput = _tongueOverlay.Resolve(frameTickMs, nativeFaceAvailable);
+        UpdateNativeJaw(nativeFaceAvailable, values[24], tongueOutput, frameTickMs);
         foreach ((int expressionIndex, int[] targets) in ExpressionMap)
+        {
+            float value = expressionIndex == 50 && tongueOutput == OverlayOutput.Custom && nativeFaceAvailable && _cameraMouthEvidence
+                ? NativeLipMapping.ClosureWithCameraTongue(values[50], values[24], _tongueValues[0])
+                : values[expressionIndex];
             foreach (int target in targets)
-                Set(target, values[expressionIndex]);
+                if (!NativeLipOutputState.Contains(target))
+                    Set(target, value);
+                else if (nativeFaceAvailable)
+                    _nativeLipOutput.Write(target, value);
+        }
 
         SmirkWeights smile = RawBackup ? new(values[32], values[33]) : _smirkTracker.Update(values, frameTickMs);
         Set((int)UnifiedExpressions.MouthCornerPullLeft, smile.Left);
@@ -792,26 +789,56 @@ public sealed class TrackingModule : ExtTrackingModule
 
         // Both sources use the same left/right XR_FB cheek indices. The Hub
         // selects native passthrough or a confirmed 1/0 pose.
-        UpdateCheekOutput(values, nativeTongueAvailable);
+        UpdateCheekOutput(values, nativeFaceAvailable);
         Set((int)UnifiedExpressions.CheekSquintLeft, values[4]);
         Set((int)UnifiedExpressions.CheekSquintRight, values[5]);
-        UpdateCheekSuckOutput(values, nativeTongueAvailable);
+        UpdateCheekSuckOutput(values, nativeFaceAvailable);
 
-        NativeLipWeights lips = NativeLipMapping.FromFaceWeights(values, source);
-        Set((int)UnifiedExpressions.MouthUpperUpLeft, lips.UpperUpLeft);
-        Set((int)UnifiedExpressions.MouthUpperDeepenLeft, lips.UpperDeepenLeft);
-        Set((int)UnifiedExpressions.MouthUpperUpRight, lips.UpperUpRight);
-        Set((int)UnifiedExpressions.MouthUpperDeepenRight, lips.UpperDeepenRight);
-        Set((int)UnifiedExpressions.LipSuckUpperLeft, lips.SuckUpperLeft);
-        Set((int)UnifiedExpressions.LipSuckUpperRight, lips.SuckUpperRight);
+        if (nativeFaceAvailable)
+        {
+            NativeLipWeights lips = NativeLipMapping.FromFaceWeights(values, source);
+            _nativeLipOutput.Write((int)UnifiedExpressions.MouthUpperUpLeft, lips.UpperUpLeft);
+            _nativeLipOutput.Write((int)UnifiedExpressions.MouthUpperDeepenLeft, lips.UpperDeepenLeft);
+            _nativeLipOutput.Write((int)UnifiedExpressions.MouthUpperUpRight, lips.UpperUpRight);
+            _nativeLipOutput.Write((int)UnifiedExpressions.MouthUpperDeepenRight, lips.UpperDeepenRight);
+            _nativeLipOutput.Write((int)UnifiedExpressions.LipSuckUpperLeft, lips.SuckUpperLeft);
+            _nativeLipOutput.Write((int)UnifiedExpressions.LipSuckUpperRight, lips.SuckUpperRight);
+        }
+        else _nativeLipOutput.Release();
 
-        UpdateTongueOutput(values, faceFlags, source, nativeTongueAvailable);
+        UpdateTongueOutput(values, faceFlags, source, tongueOutput);
+    }
+
+    private void UpdateNativeJaw(bool nativeAvailable, float jaw, OverlayOutput tongueOutput, long now)
+    {
+        const int target = (int)UnifiedExpressions.JawOpen;
+        float? nativeJaw = _jawContinuity.Resolve(nativeAvailable, jaw,
+            tongueOutput == OverlayOutput.Custom,
+            tongueOutput == OverlayOutput.Custom ? _tongueValues[0] : 0.0f, now);
+        if (nativeAvailable)
+        {
+            _lastNativeJawOutput = jaw;
+            Set(target, jaw);
+        }
+        else if (!nativeJaw.HasValue && _lastNativeJawOutput is float written)
+        {
+            _lastNativeJawOutput = null;
+            // During the brief bridge, leave our previous value in place.
+            // At expiry, clear it only if another provider hasn't replaced it.
+            Interlocked.CompareExchange(ref UnifiedTracking.Data.Shapes[target].Weight, 0.0f, written);
+        }
+    }
+
+    private void ResetNativeMouthHistory()
+    {
+        _nativeLipOutput.Reset();
+        _jawContinuity.Reset();
+        _lastNativeJawOutput = null;
     }
 
     private void UpdateTongueOutput(ReadOnlySpan<float> values, byte faceFlags,
-        NativeFaceSource source, bool nativeAvailable)
+        NativeFaceSource source, OverlayOutput output)
     {
-        OverlayOutput output = _tongueOverlay.Resolve(_tickClock(), nativeAvailable);
         if (output == OverlayOutput.Custom)
         {
             // Do not rewrite unchanged tongue shapes at the module's ~200 Hz
@@ -844,6 +871,7 @@ public sealed class TrackingModule : ExtTrackingModule
 
     private void UpdateUnavailableSource()
     {
+        _nativeLipOutput.Release();
         UpdateBrowExpressions(default, available: false);
         if (_needsEye)
         {
@@ -854,7 +882,10 @@ public sealed class TrackingModule : ExtTrackingModule
         }
         if (_needsExpression)
         {
-            UpdateTongueOutput(default, 0, NativeFaceSource.VirtualDesktop, nativeAvailable: false);
+            long now = _tickClock();
+            OverlayOutput tongueOutput = _tongueOverlay.Resolve(now, nativeAvailable: false);
+            UpdateNativeJaw(false, 0.0f, tongueOutput, now);
+            UpdateTongueOutput(default, 0, NativeFaceSource.VirtualDesktop, tongueOutput);
             UpdateCheekOutput(default, nativeAvailable: false);
             UpdateCheekSuckOutput(default, nativeAvailable: false);
         }
@@ -910,6 +941,7 @@ public sealed class TrackingModule : ExtTrackingModule
 
     private bool DiscardInactivePackets()
     {
+        ResetNativeMouthHistory();
         _lastBrowOutput = null;
         bool drained = LocalDatagrams.DiscardPending(_gazeSocket);
         drained &= LocalDatagrams.DiscardPending(_tongueSocket);
@@ -931,6 +963,7 @@ public sealed class TrackingModule : ExtTrackingModule
 
     private void ResetOverlayState()
     {
+        ResetNativeMouthHistory();
         _lastBrowOutput = null;
         foreach (LiveOverlayState overlay in OverlayStates()) overlay.Reset();
         _cheekPuffNativeOutputApplied = false;
