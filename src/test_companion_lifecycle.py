@@ -247,6 +247,65 @@ class ReceiverOwnerTests(unittest.TestCase):
         connection.settimeout.assert_called_once_with(0.25)
         connection.close.assert_called_once()
 
+    def test_workers_age_from_first_header_byte_even_when_payload_or_labels_stall(self):
+        owner = self.owner()
+        connection = mock.Mock()
+        width, height = 4 * receiver.CAMERA_WIDTH, receiver.CAMERA_HEIGHT
+        payload = bytes(width * height)
+        header = receiver.HEADER.pack(
+            receiver.MAGIC, 3, receiver.HEADER.size, 1, 123456789,
+            width, height, width, 1, len(payload), 0x0F, 0,
+        )
+        clock = [10.0]
+        received_at = 100.0
+        submissions = {}
+        reads = iter((
+            (received_at, header[:3]), (received_at + .1, header[3:]),
+            (received_at + .2, payload[:32]), (received_at + .5, payload[32:]),
+        ))
+
+        def receive(view):
+            try:
+                clock[0], data = next(reads)
+            except StopIteration:
+                owner.alive.return_value = False
+                raise receiver.StopRequested("Companion closed")
+            view[:len(data)] = data
+            return len(data)
+
+        def delay_stats(*_args):
+            self.assertEqual(set(submissions), {"pupil", "tongue"})
+            clock[0] += 0.2
+
+        def configure(_server, _tongue, inference, pupil, labels):
+            inference.latest.return_value = (None, None)
+            pupil.latest.return_value = None
+            labels.schema_names = []
+
+            def delay_labels(*_args, **_kwargs):
+                clock[0] += 0.3
+                return None
+
+            labels.nearest_sample.side_effect = delay_labels
+            pupil.submit.side_effect = lambda *_args, **kwargs: submissions.update(
+                pupil=(clock[0], kwargs["received_at"])
+            )
+            inference.submit.side_effect = lambda *_args, **kwargs: submissions.update(
+                tongue=(clock[0], kwargs["received_at"])
+            )
+
+        with (mock.patch.object(connection, "recv_into", side_effect=receive),
+              mock.patch.object(receiver.time, "perf_counter", side_effect=lambda: clock[0]),
+              mock.patch.object(receiver.StreamGapStats, "add", side_effect=delay_stats)):
+            self.run_main(owner, lambda *_args, **_kwargs: connection,
+                          camera_outputs=True, configure_cleanup=configure)
+
+        self.assertEqual(set(submissions), {"pupil", "tongue"})
+        for _, worker_received_at in submissions.values():
+            self.assertEqual(worker_received_at, received_at)
+        self.assertEqual(submissions["pupil"][0], received_at + .5)
+        self.assertAlmostEqual(submissions["tongue"][0], received_at + .8)
+
     def test_final_overrides_precede_paused_tongue_join_and_http_shutdown(self):
         owner = self.owner()
         events = []

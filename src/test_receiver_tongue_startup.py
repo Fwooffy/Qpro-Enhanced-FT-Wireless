@@ -57,8 +57,11 @@ class ReceiverTongueStartupTests(unittest.TestCase):
                 mock.patch.object(receiver, "start_mjpeg_server", return_value=_FakeServer()),
                 mock.patch.object(receiver.threading.Thread, "start", return_value=None),
                 mock.patch.object(receiver.cv2, "setNumThreads"),
-                mock.patch.object(receiver.cv2, "namedWindow"),
-                mock.patch.object(receiver.cv2, "resizeWindow"),
+                mock.patch.object(receiver.cv2, "namedWindow") as window,
+                mock.patch.object(receiver.cv2, "resizeWindow") as resize,
+                mock.patch.object(receiver.cv2, "imshow"),
+                mock.patch.object(receiver.cv2, "waitKeyEx", return_value=-1),
+                mock.patch.object(receiver.cv2, "getWindowProperty", return_value=1),
                 mock.patch.object(receiver.cv2, "setWindowProperty"),
                 mock.patch.object(receiver.cv2, "setMouseCallback"),
                 mock.patch.object(receiver.cv2, "destroyAllWindows"),
@@ -69,6 +72,10 @@ class ReceiverTongueStartupTests(unittest.TestCase):
                 with self.assertRaises(KeyboardInterrupt):
                     receiver.main()
             connect.assert_called_once()
+            window.assert_called_once_with(
+                "Qpro Companion - Tongue calibration", receiver.cv2.WINDOW_NORMAL | receiver.cv2.WINDOW_KEEPRATIO,
+            )
+            resize.assert_called_once_with("Qpro Companion - Tongue calibration", 1120, 700)
             # A selected constructor writes once, then finish records the
             # interrupted session. No transient legacy journal is created.
             self.assertEqual(save.call_count, 2)
@@ -100,6 +107,36 @@ class ReceiverTongueStartupTests(unittest.TestCase):
                 journal = self.capture_startup_journal(flag)
                 self.assertEqual(journal["sessionType"], session_type)
                 self.assertEqual(journal["prompts"], [asdict(card) for card in prompts])
+
+    def test_closing_calibration_window_finalizes_partial_session(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "partial.qpcap"
+            arguments = ["receiver.py", "--record", str(capture), "--no-labels",
+                         "--tongue-refinement-calibration"]
+            frame = bytes(800 * 400)
+            header = receiver.HEADER.pack(receiver.MAGIC, 3, receiver.HEADER.size,
+                                          1, 2, 800, 400, 800, 1, len(frame), 0x0C, 0)
+            with (
+                redirect_stdout(io.StringIO()),
+                mock.patch.object(sys, "argv", arguments),
+                mock.patch.object(receiver, "start_mjpeg_server", return_value=_FakeServer()),
+                mock.patch.object(receiver.threading.Thread, "start", return_value=None),
+                mock.patch.object(receiver.socket, "create_connection"),
+                mock.patch.object(receiver, "receive_header", return_value=(header, 1.0)),
+                mock.patch.object(receiver, "receive_exact", return_value=frame),
+                mock.patch.object(receiver.cv2, "namedWindow"),
+                mock.patch.object(receiver.cv2, "resizeWindow"),
+                mock.patch.object(receiver.cv2, "imshow") as show,
+                mock.patch.object(receiver.cv2, "waitKeyEx", return_value=-1),
+                mock.patch.object(receiver.cv2, "getWindowProperty", side_effect=(1, 0)),
+                mock.patch.object(receiver.cv2, "destroyAllWindows") as close,
+            ):
+                self.assertEqual(receiver.main(), 0)
+            show.assert_called_once()
+            close.assert_called_once()
+            journal = json.loads(capture.with_suffix(".qpsession.json").read_text(encoding="utf-8"))
+            self.assertFalse(journal["completed"])
+            self.assertIsInstance(journal["finishedMonotonicNs"], int)
 
     def test_removed_camera_cheek_options_are_rejected_before_startup(self):
         for option in ("--cheek-output", "--cheek-still-calibration"):

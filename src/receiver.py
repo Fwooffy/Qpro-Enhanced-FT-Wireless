@@ -12,7 +12,9 @@ import threading
 import time
 import zlib
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import cv2
@@ -67,18 +69,23 @@ def check_stop_requested(
 def receive_exact(
     connection: socket.socket, size: int, stop_file: Path | None = None,
     companion: CompanionLifetime | None = None, *, preview: SharedPreview | None = None,
-    recover_idle: bool = False,
+    recover_idle: bool = False, poll_window: Callable[[], None] | None = None,
+    on_first_byte: Callable[[], None] | None = None,
 ) -> memoryview:
     output = bytearray(size)
     view = memoryview(output)
     received = 0
     # A new read starts its own clock so inference and UI work never count as idle.
     last_progress_at = time.monotonic() if recover_idle else None
+    next_window_check = time.monotonic() + 0.10 if poll_window is not None else None
     while received < size:
         check_stop_requested(stop_file, companion, preview)
         try:
             amount = connection.recv_into(view[received:])
         except socket.timeout as error:
+            if poll_window is not None:
+                poll_window()
+                next_window_check = time.monotonic() + 0.10
             check_stop_requested(stop_file, companion, preview)
             if last_progress_at is not None:
                 if time.monotonic() - last_progress_at >= LIVE_WIRELESS_IDLE_SECONDS:
@@ -94,13 +101,40 @@ def receive_exact(
         if amount == 0:
             check_stop_requested(stop_file, companion, preview)
             raise CameraTransportDisconnected("The headset streamer disconnected")
+        if received == 0 and on_first_byte is not None:
+            on_first_byte()
         received += amount
         if last_progress_at is not None and received < size:
             last_progress_at = time.monotonic()
+        # A slow, continuous transfer may make partial reads without timing
+        # out. Keep the guided window responsive until that frame arrives.
+        if poll_window is not None and received < size and time.monotonic() >= next_window_check:
+            poll_window()
+            next_window_check = time.monotonic() + 0.10
     check_stop_requested(stop_file, companion, preview)
     # Each frame owns its allocation. Inference can keep this read-only view
     # while the receiver fills the next frame, without copying the full strip.
     return view.toreadonly()
+
+
+def receive_header(
+    connection: socket.socket, stop_file: Path | None, companion: CompanionLifetime | None,
+    *, preview: SharedPreview, recover_idle: bool, poll_window: Callable[[], None] | None,
+) -> tuple[bytes, float]:
+    # Waiting for a new frame is free. Once its first header byte arrives,
+    # every partial read counts against the workers' freshness budgets.
+    started_at: float | None = None
+
+    def mark_arrival() -> None:
+        nonlocal started_at
+        started_at = time.perf_counter()
+
+    header = receive_exact(
+        connection, HEADER.size, stop_file, companion, preview=preview,
+        recover_idle=recover_idle, poll_window=poll_window, on_first_byte=mark_arrival,
+    )
+    assert started_at is not None
+    return bytes(header), started_at
 
 
 def camera_ids_from_mask(mask: int) -> list[int]:
@@ -401,6 +435,15 @@ def handle_key(shared: SharedPreview, key: str) -> None:
         shared.queue_runtime_key(key)
     elif key in (" ", "\r", "\n", "r", "b", "k", "x", "\x08"):
         shared.queue_calibration_key(key)
+
+
+def poll_calibration_window(name: str, shared: SharedPreview) -> None:
+    key = cv2.waitKeyEx(1)
+    if key >= 0:
+        handle_key(shared, chr(key & 0xFF))
+    if shared.running and cv2.getWindowProperty(name, cv2.WND_PROP_VISIBLE) == 0:
+        print("QPRO_TRACKING_USER_QUIT source=window", flush=True)
+        shared.running = False
 
 
 def console_keyboard_worker(shared: SharedPreview) -> None:
@@ -758,11 +801,12 @@ def main() -> int:
     label_recorder: LabelSidecarRecorder | None = None
     calibration_session: CalibrationSession | None = None
     tongue_still_session: TongueStillCaptureSession | None = None
+    calibration_window_pump: Callable[[], None] | None = None
     calibration_completed = False
     labels_live_reported: bool | None = None
     manual_reference_reported: bool | None = None
     prompt_window_name = (
-        "Quest Pro tongue calibration"
+        "Qpro Companion - Tongue calibration"
         if (arguments.tongue_calibration or arguments.tongue_still_calibration
             or arguments.tongue_correction_calibration
             or arguments.tongue_refinement_calibration
@@ -838,8 +882,8 @@ def main() -> int:
                                  if arguments.tongue_refinement_calibration else None),
                         session_type=("tongue-stereo-refinement-v2"
                                       if arguments.tongue_refinement_calibration else "tongue-stereo-stills-v1"),
-                        title=("Quest Pro quick tongue refinement"
-                               if arguments.tongue_refinement_calibration else "Quest Pro manual stereo tongue capture"),
+                        title=("Quick tongue refinement"
+                               if arguments.tongue_refinement_calibration else "Full tongue calibration"),
                     )
                 else:
                     tongue_still_session = TongueStillCaptureSession(
@@ -848,8 +892,8 @@ def main() -> int:
                                  else TONGUE_CORRECTION_PROMPTS),
                         session_type=("tongue-stereo-arc-v3" if arguments.tongue_arc_calibration
                                       else "tongue-stereo-corrections-v1"),
-                        title=("Quest Pro tongue extreme-arc refinement" if arguments.tongue_arc_calibration
-                               else "Quest Pro targeted tongue correction capture"),
+                        title=("Focused tongue refinement" if arguments.tongue_arc_calibration
+                               else "Targeted tongue correction"),
                     )
                 print(
                     f"Manual stereo mouth capture: "
@@ -904,6 +948,7 @@ def main() -> int:
                 direction_checkpoint_path=arguments.tongue_direction_model,
                 smoothing=1.0 - 0.88 * (arguments.tongue_smoothing / 100.0),
                 visibility_mode=arguments.tongue_visibility_mode,
+                cpu_thread_limit=tracking_budget.tongue_cpu_threads,
             )
             tongue_broadcaster = TongueBroadcaster(enabled=arguments.tongue_output)
             tongue_inference_worker = TongueInferenceWorker(
@@ -920,6 +965,8 @@ def main() -> int:
             if tongue_model_preview.device.type == "cpu":
                 inference_backend = "cpu"
                 inference_name = "CPU"
+                print(f"Tongue CPU inference uses {torch.get_num_threads()} PyTorch threads "
+                      f"(processing profile: {tracking_budget.profile}).", flush=True)
             elif tongue_model_preview.device.type == "cuda":
                 inference_backend = (
                     "amd-rocm" if torch.version.hip else
@@ -1005,10 +1052,19 @@ def main() -> int:
                 "press Space in the PC window or console when prompted."
             )
         if not arguments.no_window:
-            cv2.namedWindow(window_name, cv2.WINDOW_AUTOSIZE)
             window_created = True
-            cv2.setMouseCallback(window_name, mouse_callback)
-            if calibration_session is not None or tongue_still_session is not None:
+            if tongue_still_session is not None:
+                # The guided card already includes both live mouth cameras.
+                cv2.namedWindow(prompt_window_name, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+                cv2.resizeWindow(prompt_window_name, 1120, 700)
+                cv2.imshow(prompt_window_name, tongue_still_session.render(
+                    np.empty((0, 0), dtype=np.uint8), labels_ready=False,
+                ))
+                calibration_window_pump = partial(poll_calibration_window, prompt_window_name, shared)
+            else:
+                cv2.namedWindow(window_name, cv2.WINDOW_AUTOSIZE)
+                cv2.setMouseCallback(window_name, mouse_callback)
+            if calibration_session is not None:
                 cv2.namedWindow(prompt_window_name, cv2.WINDOW_NORMAL)
                 cv2.setWindowProperty(
                     prompt_window_name,
@@ -1027,10 +1083,13 @@ def main() -> int:
         print("Connecting to headset streamer (up to 20 seconds)...")
         deadline = time.monotonic() + 20.0
         while connection is None:
+            if calibration_window_pump is not None:
+                calibration_window_pump()
             check_stop_requested(stop_file, companion, shared)
             try:
                 connection = socket.create_connection(
-                    (arguments.host, arguments.port), timeout=0.25 if companion.enabled else 2
+                    (arguments.host, arguments.port),
+                    timeout=0.25 if companion.enabled or calibration_window_pump is not None else 2,
                 )
             except OSError:
                 check_stop_requested(stop_file, companion, shared)
@@ -1045,15 +1104,19 @@ def main() -> int:
         # Wi-Fi sessions treat prolonged inactivity as a transport failure.
         connection.settimeout(0.25)
         connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        print("Connected. Keys 0-4 select cameras; S selects strip; Q quits.")
+        if tongue_still_session is not None:
+            print("Connected. Space saves a still; Enter advances; Q stops safely.")
+        else:
+            print("Connected. Keys 0-4 select cameras; S selects strip; Q quits.")
         discard_first_packet = arguments.recovered_camera_connection
         while shared.running:
             check_stop_requested(stop_file, companion, shared)
             # CaptureWriter packs the fixed-width header as a bytes field.
-            raw_header = bytes(receive_exact(
-                connection, HEADER.size, stop_file, companion,
+            raw_header, frame_received_at = receive_header(
+                connection, stop_file, companion,
                 preview=shared, recover_idle=arguments.recover_idle_camera,
-            ))
+                poll_window=calibration_window_pump,
+            )
             (magic, version, header_size, sequence, timestamp_ns, width, height,
              stride, pixel_format, payload_size, camera_mask,
              rejected_torn) = HEADER.unpack(raw_header)
@@ -1076,6 +1139,7 @@ def main() -> int:
             payload = receive_exact(
                 connection, payload_size, stop_file, companion,
                 preview=shared, recover_idle=arguments.recover_idle_camera,
+                poll_window=calibration_window_pump,
             )
             if discard_first_packet:
                 # A new relay client can receive one generation retained in shared memory.
@@ -1083,6 +1147,24 @@ def main() -> int:
                 continue
             payload_received_at = time.perf_counter()
             pc_monotonic_ns = time.monotonic_ns()
+            capture_wall_ns = time.time_ns() if capture_writer is not None else 0
+            decode_started = time.perf_counter()
+            strip = np.frombuffer(payload, dtype=np.uint8).reshape((height, stride))
+            decode_ms = (time.perf_counter() - decode_started) * 1000.0
+            # Both workers retain a view of the received bytes. Let them start
+            # before recording, diagnostics or preview work can stall this thread.
+            if pupil_worker is not None:
+                pupil_worker.submit(strip, camera_ids, received_at=frame_received_at)
+            if tongue_inference_worker is not None:
+                factory_sample = (
+                    label_recorder.nearest_sample(pc_monotonic_ns)
+                    if label_recorder is not None else None
+                )
+                tongue_inference_worker.submit(
+                    stereo_mouth_strip(strip, camera_ids), factory_sample,
+                    label_recorder.schema_names if label_recorder else [],
+                    received_at=frame_received_at,
+                )
             stream_gap_stats.add(timestamp_ns, pc_monotonic_ns)
             frame_replay_stats.add(payload)
             record_this_frame = bool(
@@ -1095,7 +1177,7 @@ def main() -> int:
             )
             if record_this_frame and capture_writer is not None:
                 capture_writer.write(
-                    raw_header, payload, pc_monotonic_ns, time.time_ns()
+                    raw_header, payload, pc_monotonic_ns, capture_wall_ns
                 )
                 if capture_started_ns is None:
                     capture_started_ns = pc_monotonic_ns
@@ -1105,19 +1187,15 @@ def main() -> int:
                     raw_header,
                     payload,
                     pc_monotonic_ns,
-                    time.time_ns(),
+                    capture_wall_ns,
                 ):
                     if capture_started_ns is None:
                         capture_started_ns = pc_monotonic_ns
                     play_cue("advanced")
-            decode_started = time.perf_counter()
-            strip = np.frombuffer(payload, dtype=np.uint8).reshape((height, stride))
-            decode_ms = (time.perf_counter() - decode_started) * 1000.0
             current_ids[:] = camera_ids
             pupil_values: tuple[float | None, float | None] = (None, None)
             pupil_result = None
             if pupil_worker is not None:
-                pupil_worker.submit(strip, camera_ids)
                 pupil_result = pupil_worker.latest()
                 if pupil_result is not None:
                     pupil_seen = True
@@ -1200,16 +1278,7 @@ def main() -> int:
                     pc_monotonic_ns,
                     labels_live_for_model,
                 )
-            if tongue_model_preview is not None:
-                factory_sample = (
-                    label_recorder.nearest_sample(pc_monotonic_ns)
-                    if label_recorder is not None else None
-                )
-                tongue_inference_worker.submit(
-                    stereo_mouth_strip(strip, camera_ids),
-                    factory_sample,
-                    label_recorder.schema_names if label_recorder else [],
-                )
+            if tongue_inference_worker is not None:
                 tongue_prediction, tongue_model_image = tongue_inference_worker.latest()
                 if tongue_prediction is not None and last_tongue_status is None:
                     last_tongue_status = now
@@ -1233,7 +1302,7 @@ def main() -> int:
                 inference_fps = (completed - last_health_completed) / (health_now - last_health_status)
                 print(format_tracking_health(
                     camera_fps=fps, inference_fps=inference_fps,
-                    frame_age_ms=(health_now - payload_received_at) * 1000.0,
+                    frame_age_ms=(health_now - frame_received_at) * 1000.0,
                     decode_ms=decode_ms, prediction=tongue_prediction,
                     tongue_enabled=bool(tongue_broadcaster is not None and tongue_broadcaster.enabled),
                     pupil_result=pupil_result, pupil_enabled=pupil_worker is not None,
@@ -1272,30 +1341,36 @@ def main() -> int:
                         open_source_image, open_source_prediction
                     )
             if not arguments.no_window:
-                with shared.lock:
-                    selected = shared.selected
-                cv2.imshow(
-                    window_name,
-                    label_strip(
-                        strip, camera_ids, fps, selected, sequence_gap,
-                        rejected_torn, throughput_mbps,
-                        capture_writer.frame_count if capture_writer else 0,
-                        label_recorder.sample_count if label_recorder else 0,
-                        frame_replay_stats.suspected_replays,
-                        *stream_gap_stats.summaries(),
-                        pupil_detections=pupil_result.detections if pupil_result else None,
-                        pupil_values=pupil_values if pupil_tracker else None,
-                    ),
-                )
+                if tongue_still_session is None:
+                    with shared.lock:
+                        selected = shared.selected
+                    cv2.imshow(
+                        window_name,
+                        label_strip(
+                            strip, camera_ids, fps, selected, sequence_gap,
+                            rejected_torn, throughput_mbps,
+                            capture_writer.frame_count if capture_writer else 0,
+                            label_recorder.sample_count if label_recorder else 0,
+                            frame_replay_stats.suspected_replays,
+                            *stream_gap_stats.summaries(),
+                            pupil_detections=pupil_result.detections if pupil_result else None,
+                            pupil_values=pupil_values if pupil_tracker else None,
+                        ),
+                    )
                 if model_image is not None:
                     cv2.imshow(model_window_name, model_image)
                 if tongue_model_image is not None:
                     cv2.imshow(tongue_model_window_name, tongue_model_image)
                 if open_source_image is not None:
                     cv2.imshow(open_source_window_name, open_source_image)
-                key = cv2.waitKeyEx(1)
-                if key >= 0:
-                    handle_key(shared, chr(key & 0xFF))
+                if calibration_window_pump is not None:
+                    calibration_window_pump()
+                    if not shared.running:
+                        break
+                else:
+                    key = cv2.waitKeyEx(1)
+                    if key >= 0:
+                        handle_key(shared, chr(key & 0xFF))
             if tongue_broadcaster is not None:
                 for runtime_key in shared.take_runtime_keys():
                     if runtime_key == "t":
@@ -1384,7 +1459,7 @@ def main() -> int:
                     if calibration_key == " " and not labels_ready_now:
                         action = "not_ready"
                         tongue_still_session.message = (
-                            "Waiting for fresh factory reference packets from the selected tracking source."
+                            "Waiting for native face tracking from your streaming app."
                         )
                     else:
                         action = tongue_still_session.handle_key(calibration_key)
@@ -1393,10 +1468,11 @@ def main() -> int:
                     if action == "completed":
                         calibration_completed = True
                         shared.running = False
+                        break
                 cv2.imshow(
                     prompt_window_name,
                     tongue_still_session.render(
-                        strip, labels_ready_now,
+                        stereo_mouth_strip(strip, camera_ids), labels_ready_now,
                         factory_values_static=bool(
                             labels_ready_now and label_recorder is not None
                             and (
@@ -1405,6 +1481,7 @@ def main() -> int:
                                     and label_recorder.source_unchanged_ms > 3_000)
                             )
                         ),
+                        viewport=cv2.getWindowImageRect(prompt_window_name)[2:],
                     ),
                 )
             if (capture_writer is not None and arguments.record_seconds > 0

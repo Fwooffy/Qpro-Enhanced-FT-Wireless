@@ -29,6 +29,8 @@ class FakeClock:
     def monotonic(self):
         return self.now
 
+    perf_counter = monotonic
+
     def after(self, elapsed, value):
         def advance():
             self.now += elapsed
@@ -40,7 +42,7 @@ class CameraTransportStatusTests(unittest.TestCase):
     def setUp(self):
         self.tree = ast.parse(Path(__file__).with_name('receiver.py').read_text(encoding='utf-8'))
         names = {'StopRequested', 'CameraTransportDisconnected', 'check_stop_requested',
-                 'receive_exact', 'camera_ids_from_mask'}
+                 'receive_exact', 'receive_header', 'camera_ids_from_mask'}
         constants = {'HEADER', 'MAGIC', 'CAMERA_WIDTH', 'CAMERA_HEIGHT', 'LIVE_WIRELESS_IDLE_SECONDS'}
         body = [node for node in self.tree.body
                 if getattr(node, 'name', None) in names
@@ -59,6 +61,33 @@ class CameraTransportStatusTests(unittest.TestCase):
             with self.assertRaises(self.scope['CameraTransportDisconnected']):
                 receive(Stream([b'old', ending]), 6)
             self.assertEqual(receive(Stream([b'fresh!']), 6), b'fresh!')
+
+    def test_slow_read_services_capture_window_before_retrying(self):
+        preview = SimpleNamespace(running=True)
+
+        def close_window():
+            preview.running = False
+
+        for first_read in (socket.timeout(), self.clock.after(0.2, b'a')):
+            with self.subTest(read=first_read), self.assertRaises(self.scope['StopRequested']):
+                preview.running = True
+                self.scope['receive_exact'](Stream([first_read]), 6,
+                                            preview=preview, poll_window=close_window)
+
+    def test_partial_frame_progress_does_not_renew_inference_freshness(self):
+        header, payload = self.packet(1)
+        preview = SimpleNamespace(running=True)
+        stream = Stream([
+            self.clock.after(4, socket.timeout()), self.clock.after(.25, header[:1]),
+            self.clock.after(.4, header[1:]), payload[:3], self.clock.after(.3, payload[3:]),
+        ])
+        received, started = self.scope["receive_header"](
+            stream, None, None, preview=preview, recover_idle=True, poll_window=None,
+        )
+        self.assertEqual(received, header)
+        self.assertEqual(started, 4.25)
+        self.assertEqual(self.scope["receive_exact"](stream, len(payload), preview=preview, recover_idle=True), payload)
+        self.assertAlmostEqual(self.clock.now - started, .7)
 
     def test_frames_retain_independent_read_only_storage(self):
         class Stream(io.BytesIO):
@@ -167,6 +196,7 @@ class CameraTransportStatusTests(unittest.TestCase):
         accepted = ast.parse('accepted.append((sequence, payload[0])); shared.running = False').body
         loop = ast.While(test=loop.test, body=loop.body[:start_metrics] + accepted, orelse=[])
         self.scope.update(discard_first_packet=recovered, connection=Stream(pieces), companion=None,
+                          calibration_window_pump=None,
                           stop_file=stop_file, shared=SimpleNamespace(running=True),
                           arguments=SimpleNamespace(recover_idle_camera=False, tongue_still_calibration=False,
                                                     tongue_refinement_calibration=False),
