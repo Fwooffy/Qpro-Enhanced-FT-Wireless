@@ -67,10 +67,11 @@ internal sealed partial class HubForm
         }
         var (setupTab, setupPage) = AddPage("First-time setup", HubIcon.Setup, "Choose how to send face and eye tracking to VRChat.");
         setupPage.VisibleChanged += (_, _) => UpdateSetupProgressAnimation();
-        var (liveTab, livePage) = AddPage("Facial tracking", HubIcon.Headset, "Check native output and choose optional tracking features.");
+        var (liveTab, livePage) = AddPage("Facial tracking", HubIcon.Headset, "Your streaming app supplies native gaze and brows.");
+        var (filtersTab, filtersPage) = AddPage("Filters", HubIcon.Sliders, "Tune movement on the direct VRChat output.");
         var (_, controllersPage) = AddPage("Controllers", HubIcon.Controller, "Choose optional hand and controller inputs for Virtual Desktop.");
-        var (_, personalizationPage) = AddPage("Personalize", HubIcon.Sliders, "Record tongue poses and train a model for your own face.");
-        var (_, modelsPage) = AddPage("Model manager", HubIcon.Models, "Name, import, export, and manage personal models.");
+        var (_, personalizationPage) = AddPage("Personalize", HubIcon.Profile, "Record tongue poses and train a model for your own face.");
+        var (_, modelsPage) = AddPage("Model manager", HubIcon.Models, "Manage bundled tongue models and personal refinements.");
 #if QPRO_REMOTE_CLICKER
         var (_, clickerPage) = AddPage("Remote clicker", HubIcon.Speaker, "Send a click to a friend or listen on this PC.");
         clickerPage.VisibleChanged += (_, _) =>
@@ -79,7 +80,8 @@ internal sealed partial class HubForm
                 clickerPage.Controls.Add(new RemoteClickerPanel());
         };
 #endif
-        var (activityTab, activityPage) = AddPage("Activity", HubIcon.Activity, "Follow setup, training, and tracking output here.");
+        var (activityTab, activityPage) = AddPage("Activity", HubIcon.Activity, "Read tracking health, setup results and the session log.");
+        var (settingsTab, settingsPage) = AddPage("Settings", HubIcon.Settings, "Configure SteamVR startup and maintain tracking tools.");
         var tabs = navigation.Select(item => item.Tab).ToArray();
         var pageList = navigation.Select(item => item.Page).ToArray();
 
@@ -88,11 +90,11 @@ internal sealed partial class HubForm
         {
             Dock = DockStyle.Top,
             AutoSize = false,
-            Height = 524,
+            Height = 214 + navigation.Count * 52,
             ColumnCount = 1,
             RowCount = tabs.Length + 2,
             BackColor = ShellSurface,
-            Padding = new Padding(12, 24, 12, 16),
+            Padding = new Padding(14, 16, 14, 12),
             Margin = Padding.Empty,
         };
         sidebar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -103,21 +105,21 @@ internal sealed partial class HubForm
         brand.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         brand.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         var brandTitle = new Label { Text = ProductDisplayName, AccessibleName = "Product name", Dock = DockStyle.Fill, Font = new Font(UiFontName, 14F, FontStyle.Bold), ForeColor = TextPrimary, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-        var brandSubtitle = new Label { Text = "Quest Pro tracking", Dock = DockStyle.Fill, ForeColor = Muted, TextAlign = ContentAlignment.MiddleLeft };
+        var brandSubtitle = new Label { Text = "Quest Pro  ·  v" + AppVersion, Dock = DockStyle.Fill, ForeColor = Muted, TextAlign = ContentAlignment.MiddleLeft };
         brand.Controls.Add(brandTitle, 0, 0);
         brand.Controls.Add(brandSubtitle, 0, 1);
         sidebar.Controls.Add(brand, 0, 0);
 
         for (var index = 0; index < tabs.Length; index++) sidebar.Controls.Add(tabs[index], 0, index + 1);
-        var sidebarNotice = new Label
+        var sidebarCredit = new BufferedTableLayoutPanel
         {
-            Text = "Headset tools require root\nGaze and pupil are experimental",
-            Dock = DockStyle.Fill,
-            ForeColor = Muted,
-            TextAlign = ContentAlignment.BottomLeft,
-            Font = new Font(UiFontName, 8.5F),
+            Dock = DockStyle.Bottom, ColumnCount = 1, RowCount = 2,
+            Margin = new Padding(3, 14, 0, 0), Height = 44,
         };
-        sidebar.Controls.Add(sidebarNotice, 0, tabs.Length + 1);
+        sidebarCredit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        sidebarCredit.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        sidebarCredit.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        sidebar.Controls.Add(sidebarCredit, 0, tabs.Length + 1);
         sidebarViewport.Controls.Add(sidebar);
         shell.Controls.Add(sidebarViewport, 0, 0);
         void FitSidebarWidth()
@@ -127,13 +129,11 @@ internal sealed partial class HubForm
             var requiredWidth = Math.Max(textWidth + sidebar.Padding.Horizontal + (int)Math.Ceiling(54 * dpiScale),
                 TextRenderer.MeasureText(brandTitle.Text, brandTitle.Font).Width + sidebar.Padding.Horizontal
                     + brand.Margin.Horizontal + brandTitle.Margin.Horizontal);
-#if QPRO_REMOTE_CLICKER
-            // The seventh tab can introduce a scrollbar at compact sizes.
-            // Keep the edition name and the navigation labels readable beside it.
-            requiredWidth += SystemInformation.VerticalScrollBarWidth + (int)Math.Ceiling(6 * dpiScale);
-#endif
+            // Compact windows scroll the navigation and credits together.
+            // Reserve the gutter so the product name remains readable.
+            requiredWidth += SystemInformation.VerticalScrollBarWidth;
             var sidebarWidth = Math.Max(
-                Math.Clamp((int)(shell.ClientSize.Width * 0.2), (int)(180 * dpiScale), (int)(226 * dpiScale)),
+                Math.Clamp((int)(shell.ClientSize.Width * 0.17), (int)(175 * dpiScale), (int)(206 * dpiScale)),
                 requiredWidth);
             if ((int)shell.ColumnStyles[0].Width != sidebarWidth)
                 shell.ColumnStyles[0].Width = sidebarWidth;
@@ -143,12 +143,12 @@ internal sealed partial class HubForm
         var main = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Background, Margin = Padding.Empty };
         main.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         main.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var header = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(42, 16, 42, 7), Margin = Padding.Empty };
+        var header = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(22, 16, 22, 7), Margin = Padding.Empty };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         header.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         header.RowStyles.Add(new RowStyle(SizeType.Absolute, 23));
-        var pageTitle = new Label { Dock = DockStyle.Fill, Font = new Font(UiFontName, 18F, FontStyle.Bold), ForeColor = TextPrimary, TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty };
+        var pageTitle = new Label { Dock = DockStyle.Fill, Font = new Font(UiFontName, 21F, FontStyle.Bold), ForeColor = TextPrimary, TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty };
         var pageSubtitle = new Label { Dock = DockStyle.Fill, ForeColor = Muted, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Margin = Padding.Empty };
         header.Controls.Add(pageTitle, 0, 0);
         _updateLink.AutoSize = true;
@@ -233,12 +233,21 @@ internal sealed partial class HubForm
             card.Controls.Add(control, 0, row);
             card.SetColumnSpan(control, card.ColumnCount);
         }
-        Button Details(TableLayoutPanel card, Control body, string text, int row)
+        Button Details(TableLayoutPanel card, Control body, string text, int row, HubIcon icon = HubIcon.None)
         {
             body.Visible = false;
             var button = DisclosureButton("Show " + text);
             button.Enabled = true;
             button.Margin = new Padding(0, 4, 8, 4);
+#if !QPRO_REMOTE_CLICKER
+            if (icon != HubIcon.None)
+            {
+                button.Icon = icon;
+                button.Dock = DockStyle.Top;
+                button.Margin = Padding.Empty;
+                button.Padding = new Padding(36, 6, 28, 6);
+            }
+#endif
             button.AccessibleName = button.Text;
             button.Click += (_, _) =>
             {
@@ -252,9 +261,13 @@ internal sealed partial class HubForm
         }
 
         var liveSource = LiveFields();
-        liveSource.Padding = new Padding(20, 14, 20, 12);
-        Span(liveSource, SectionTitle("Your session", HubIcon.Headset), 0);
-        LiveField(liveSource, 1, "Streaming app", _trackingSourceLive);
+        Span(liveSource, SectionTitle("Connection", HubIcon.Desktop), 0);
+        var sourceLabel = SectionCaption("Streaming app");
+        sourceLabel.Margin = new Padding(0, 0, 0, 4);
+        Span(liveSource, sourceLabel, 1);
+        _trackingSourceLive.AccessibleName = "Streaming app";
+        _trackingSourceLive.Margin = new Padding(0, 0, 0, 10);
+        Span(liveSource, _trackingSourceLive, 2);
         var statuses = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = false,
             ColumnCount = 2, RowCount = 4, Margin = new Padding(0, 8, 0, 3) };
         statuses.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -262,7 +275,7 @@ internal sealed partial class HubForm
         for (var row = 0; row < 4; row++) statuses.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var statusItems = new[]
         {
-            ("Face output", _directVrchatStatus), ("SteamVR", _steamStatus),
+            ("Face / eyes", _directVrchatStatus), ("SteamVR", _steamStatus),
             ("Quest ADB", _usbStatus), ("PC runtime", _runtimeStatus),
         };
         var readinessItems = new List<TableLayoutPanel>();
@@ -376,7 +389,7 @@ internal sealed partial class HubForm
         statuses.SizeChanged += (_, _) => RequestReadinessFit();
         foreach (var (_, label) in statusItems) label.TextChanged += (_, _) => RequestReadinessFit();
         livePage.VisibleChanged += (_, _) => { if (livePage.Visible) RequestReadinessFit(); };
-        Span(liveSource, statuses, 2);
+        Span(liveSource, statuses, 3);
         var connectionDetails = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1, Margin = Padding.Empty };
         LiveRows(connectionDetails, 1);
@@ -400,25 +413,29 @@ internal sealed partial class HubForm
         LiveField(sessionCameraSettings, 1, "Processing profile", _processingProfile);
         Span(sessionCameraSettings, _processingProfileNote, 2);
         Span(sessionCameraSettings, _cameraPreview, 3);
-        Span(sessionCameraSettings, Info("Shared by tongue and pupils. Higher FPS uses more resources. Processing profiles limit pupil work without changing the tongue model. Preview is off by default; hiding it keeps tracking active. Apply changes by restarting tracking."), 4);
+        Span(sessionCameraSettings, Info("Tongue and pupils share the camera FPS cap. Higher FPS uses more resources. Restart tracking to apply camera settings."), 4);
         connectionDetails.Controls.Add(sessionCameraSettings);
         connectionDetails.Controls.Add(_trackingStopSound);
         _trackingSourceLiveNote.Margin = new Padding(0, 2, 0, 8);
         connectionDetails.Controls.Add(_trackingSourceLiveNote);
         var connectionActions = new BufferedFlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
             WrapContents = true, Margin = Padding.Empty };
-        connectionActions.Controls.Add(ActionButton("Open setup", (_, _) => setupTab.PerformClick()));
+        connectionActions.Controls.Add(ActionButton("Open setup", (_, _) =>
+        {
+            setupTab.PerformClick();
+            _selectSetupStep?.Invoke(3);
+        }));
         connectionDetails.Controls.Add(connectionActions);
         connectionDetails.Controls.Add(Info("Enable OSC in VRChat and load a face-tracking avatar for expressions. Close other face tracking senders before using Companion."));
-        var sessionDetails = Details(liveSource, connectionDetails, "connection and camera settings", 3);
+        var sessionDetails = Details(liveSource, connectionDetails, "connection and camera settings", 6);
         sessionDetails.Margin = new Padding(0, 2, 8, 0);
         var sessionActions = new BufferedFlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
             WrapContents = true, Margin = Padding.Empty };
         var checkVrchatLive = _checkVrchatLiveButton = ActionButton("Check VRChat connection", (_, _) => CheckVrchatConnection());
         checkVrchatLive.AccessibleDescription = "Check the current VRChat OSC connection and avatar input status. Confirm actual movement on your avatar.";
-        checkVrchatLive.Margin = new Padding(0, 2, 8, 4);
+        checkVrchatLive.Margin = new Padding(0, 4, 8, 4);
         sessionActions.Controls.Add(checkVrchatLive);
-        sessionActions.Controls.Add(ActionButton("Refresh connection status", (_, _) => { ReloadProfiles(); _ = RefreshStatusAsync(); }));
+        sessionActions.Controls.Add(ActionButton("Refresh device status", (_, _) => { ReloadProfiles(); _ = RefreshStatusAsync(); }));
         _useBackupOutputButton.Margin = checkVrchatLive.Margin;
         _useBackupOutputButton.Visible = false;
         _useBackupOutputButton.Click += (_, _) =>
@@ -427,34 +444,60 @@ internal sealed partial class HubForm
             _selectSetupStep?.Invoke(0);
         };
         sessionActions.Controls.Add(_useBackupOutputButton);
-        sessionActions.Controls.Add(sessionDetails);
-        Span(liveSource, sessionActions, 3);
+        Span(liveSource, sessionActions, 5);
         var liveRouteNote = Info("");
-        Span(liveSource, liveRouteNote, 5);
-        liveLayout.Controls.Add(liveSource);
+        liveRouteNote.Margin = new Padding(0, 6, 0, 8);
+        Span(liveSource, liveRouteNote, 4);
 
-        var eyesCard = LiveFields();
-        Span(eyesCard, SectionTitle("Eyes", HubIcon.Eyes), 0);
-        var magiskNotice = Info("Using a Magisk gaze module? Leave Hub gaze off. Skip Check gaze setup and Prepare gaze.");
-        magiskNotice.Margin = new Padding(0, 0, 0, 10);
-        Span(eyesCard, magiskNotice, 1);
-        Span(eyesCard, _gaze, 2);
-        Span(eyesCard, _pupil, 3);
-        Span(eyesCard, _eyebrowBoost, 4);
+        var features = LiveFields();
+        features.Dock = DockStyle.Fill;
+        liveSource.Dock = DockStyle.Fill;
+        Span(features, SectionTitle("Optional tracking", HubIcon.Headset), 0);
+        Span(features, _gaze, 1);
+        Span(features, _tongue, 2);
+        Span(features, _pupil, 3);
+        Span(features, _eyebrowBoost, 4);
+        LiveField(features, 5, "Overall boost", _eyebrowSensitivity);
+        var openFilters = ActionButton("Open filters", (_, _) => filtersTab.PerformClick());
+        openFilters.AccessibleName = "Open filters";
+        openFilters.AccessibleDescription = "Tune gaze and expression output.";
+        openFilters.Margin = new Padding(0, 12, 0, 2);
+        Details(features, BuildBrowSensitivityControl(), "left and right brow filters", 6);
+        Span(features, openFilters, 8);
+
         var eyeSettings = LiveFields();
         eyeSettings.BackColor = Inset;
         eyeSettings.Padding = new Padding(12);
         eyeSettings.Margin = new Padding(0, 4, 0, 2);
         LiveField(eyeSettings, 0, "Eye profile", _eyeProfiles);
         LiveField(eyeSettings, 1, "Pupil response", _pupilSensitivity);
-        LiveField(eyeSettings, 2, "Eyebrow sensitivity", _eyebrowSensitivity);
-        Span(eyeSettings, Info("The Hub gaze method briefly freezes the headset while restarting tracking. Wait for Activity to confirm it is ready. Use only one gaze method at a time."), 3);
-        Span(eyeSettings, Info("Pupils need a short warmup: look straight and hold steady. Camera FPS and preview are under Your session."), 4);
-        Span(eyeSettings, Info("Using an independent-gaze Magisk module? Leave Hub gaze off and skip Check gaze setup and Prepare gaze. Pupil and eyebrow features work separately."), 5);
-        Details(eyesCard, eyeSettings, "eye settings and guidance", 5);
+        Span(eyeSettings, Info("Hub gaze briefly freezes the headset while tracking restarts. With a Magisk gaze module, leave Hub gaze off and skip gaze preparation."), 2);
+        Span(eyeSettings, Info("For relative pupil dilation, look straight ahead and hold still during warmup."), 3);
 
-        var lowerFace = LiveFields();
-        Span(lowerFace, SectionTitle("Lower-face tracking", HubIcon.LowerFace), 0);
+        var filtersLayout = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 1,
+            Margin = Padding.Empty, Padding = Padding.Empty };
+        filtersLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        filtersLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var eyeSmoothingCard = Card();
+        eyeSmoothingCard.ColumnCount = 1;
+        eyeSmoothingCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        Span(eyeSmoothingCard, BuildEyeSmoothingControl(), 0);
+        filtersLayout.Controls.Add(eyeSmoothingCard, 0, 0);
+        filtersLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        filtersLayout.RowCount = 2;
+        filtersLayout.Controls.Add(BuildCustomFiltersControl(), 0, 1);
+        filtersPage.Controls.Add(filtersLayout);
+
+        var gazeSetup = SecondaryButton("Open gaze setup");
+        gazeSetup.Enabled = true;
+        gazeSetup.AccessibleDescription = "Open the temporary gaze tools in Settings.";
+        gazeSetup.Visible = _gaze.Enabled;
+        _gaze.EnabledChanged += (_, _) => gazeSetup.Visible = _gaze.Enabled;
+        Span(eyeSettings, gazeSetup, 4);
+
+        var featureSettings = LiveFields();
+        Span(featureSettings, SectionTitle("Feature settings", HubIcon.Sliders), 0);
         var tongueModelPicker = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 2,
             Margin = new Padding(0, 0, 0, 8), Padding = Padding.Empty };
@@ -468,50 +511,47 @@ internal sealed partial class HubForm
         _tongueModels.AccessibleName = "Tongue model";
         _tongueModels.Margin = Padding.Empty;
         tongueModelPicker.Controls.Add(_tongueModels, 0, 1);
-        Span(lowerFace, tongueModelPicker, 1);
+        Details(featureSettings, eyeSettings, "eye settings and guidance", 1, HubIcon.Eyes);
         _tongueModelNote.Margin = new Padding(0, 3, 0, 8);
-        Span(lowerFace, _tongue, 3);
+
         var cameraSettings = LiveFields();
         cameraSettings.BackColor = Inset;
         cameraSettings.Padding = new Padding(8);
         cameraSettings.Margin = new Padding(0, 2, 0, 4);
-        Span(cameraSettings, _tongueModelNote, 0);
-        LiveField(cameraSettings, 1, "Motion smoothing", _smoothing);
-        LiveField(cameraSettings, 2, "Tongue visibility", _visibilityMode);
+        Span(cameraSettings, tongueModelPicker, 0);
+        Span(cameraSettings, _tongueModelNote, 1);
+        LiveField(cameraSettings, 2, "Motion smoothing", _smoothing);
+        LiveField(cameraSettings, 3, "Tongue visibility", _visibilityMode);
         var smoothingHelp = new ToolTip();
         smoothingHelp.SetToolTip(_smoothing, "Higher values steady small movements. Fast tongue movements still respond quickly.");
         _smoothing.AccessibleDescription = "Higher values steady small movements. Fast tongue movements still respond quickly. Use the arrow keys to adjust.";
         Disposed += (_, _) => smoothingHelp.Dispose();
-        Span(cameraSettings, Info("Restart tracking after changing the model or camera options. Shared FPS and preview options are under Your session > Show connection and camera settings."), 3);
-        Details(lowerFace, cameraSettings, "tongue settings", 4);
-        var nativeCheekHeading = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Margin = new Padding(0, 8, 0, 4) };
-        nativeCheekHeading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        nativeCheekHeading.Controls.Add(SectionCaption("STREAMING APP CHEEKS"));
-        Span(lowerFace, nativeCheekHeading, 5);
-        Span(lowerFace, _individualCheekPuff, 6);
-        Span(lowerFace, _individualCheekSuck, 7);
-        var cheekHelp = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 1, Margin = Padding.Empty };
-        LiveRows(cheekHelp, 1);
-        cheekHelp.Controls.Add(Info("1/0 highlights the leading cheek using your streaming app's face data. A two-cheek puff can still move both cheeks."));
-        cheekHelp.Controls.Add(Info("Start tracking applies the selected adjustments. Turn an adjustment off or stop optional tracking to use the original face values from your streaming app."));
-        Details(lowerFace, cheekHelp, "cheek adjustment details", 8);
+        Span(cameraSettings, Info("Restart tracking to load a different tongue model. Camera frame rate and preview are under Connection."), 4);
+        Details(featureSettings, cameraSettings, "tongue settings", 3, HubIcon.LowerFace);
+        var cheekHelp = LiveFields();
+        cheekHelp.BackColor = Inset;
+        cheekHelp.Padding = new Padding(12);
+        Span(cheekHelp, _individualCheekPuff, 0);
+        Span(cheekHelp, _individualCheekSuck, 1);
+        Span(cheekHelp, Info("Emphasizes the leading cheek using face data from your streaming app. Both cheeks can move together."), 2);
+        Details(featureSettings, cheekHelp, "cheek adjustment details", 5, HubIcon.Cheeks);
         var featureGroups = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 2,
             Margin = Padding.Empty, Padding = Padding.Empty };
         featureGroups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         featureGroups.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         featureGroups.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        featureGroups.Controls.Add(eyesCard, 0, 0);
-        featureGroups.Controls.Add(lowerFace, 0, 1);
-        liveLayout.Controls.Add(featureGroups);
+        // In a compact window expose connection errors before the feature controls.
+        featureGroups.Controls.Add(liveSource, 0, 0);
+        featureGroups.Controls.Add(features, 0, 1);
+        liveLayout.Controls.Add(featureGroups, 0, 0);
+        liveLayout.Controls.Add(featureSettings, 0, 1);
         bool fittingFeatureGroups = false;
         void FitFeatureGroups()
         {
             if (fittingFeatureGroups) return;
             var scale = DeviceDpi / 96F;
-            var columns = PageColumnWidth(livePage) >= (int)Math.Ceiling(900 * scale) ? 2 : 1;
+            var columns = PageColumnWidth(livePage) >= (int)Math.Ceiling(800 * scale) ? 2 : 1;
             if (featureGroups.ColumnCount == columns) return;
             fittingFeatureGroups = true;
             featureGroups.SuspendLayout();
@@ -526,10 +566,10 @@ internal sealed partial class HubForm
                 for (var row = 0; row < featureGroups.RowCount; row++)
                     featureGroups.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 var gutter = (int)Math.Ceiling(7 * scale);
-                eyesCard.Margin = new Padding(0, 0, columns == 2 ? gutter : 0, 14);
-                lowerFace.Margin = new Padding(columns == 2 ? gutter : 0, 0, 0, 14);
-                featureGroups.SetCellPosition(eyesCard, new TableLayoutPanelCellPosition(0, 0));
-                featureGroups.SetCellPosition(lowerFace, new TableLayoutPanelCellPosition(columns == 2 ? 1 : 0, columns == 2 ? 0 : 1));
+                features.Margin = new Padding(0, 0, columns == 2 ? gutter : 0, featureSettings.Margin.Bottom);
+                liveSource.Margin = new Padding(columns == 2 ? gutter : 0, 0, 0, featureSettings.Margin.Bottom);
+                featureGroups.SetCellPosition(features, new TableLayoutPanelCellPosition(0, columns == 2 ? 0 : 1));
+                featureGroups.SetCellPosition(liveSource, new TableLayoutPanelCellPosition(columns == 2 ? 1 : 0, 0));
             }
             finally { featureGroups.ResumeLayout(true); fittingFeatureGroups = false; }
         }
@@ -539,32 +579,22 @@ internal sealed partial class HubForm
         _smoothing.Dock = DockStyle.Fill;
 
         var controllersLayout = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 1, Padding = Padding.Empty, Margin = Padding.Empty };
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 2, Padding = Padding.Empty, Margin = Padding.Empty };
         controllersLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        controllersLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         controllersLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         controllersPage.Controls.Add(controllersLayout);
         var handsCard = LiveFields();
-        var controllerHeading = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
-            ColumnCount = 2, Margin = new Padding(0, 0, 0, 8) };
-        controllerHeading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        controllerHeading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var controllerTitle = SectionTitle("Hands and controllers", HubIcon.Controller);
-        controllerTitle.Margin = Padding.Empty;
-        controllerTitle.Anchor = AnchorStyles.Left;
-        controllerHeading.Controls.Add(controllerTitle, 0, 0);
-        var controllerSourceRow = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
-            ColumnCount = 1, Margin = new Padding(0, 0, 0, 4) };
-        controllerSourceRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        Span(handsCard, SectionTitle("Experimental inputs", HubIcon.Controller), 0);
         var controllerSource = Info("");
         controllerSource.AccessibleName = "Controller streaming app";
-        controllerSource.Margin = Padding.Empty;
-        controllerSourceRow.Controls.Add(controllerSource, 0, 0);
-        Span(handsCard, controllerHeading, 0);
+        controllerSource.Margin = new Padding(0, 0, 0, 6);
+        Span(handsCard, controllerSource, 1);
         void UpdateControllerSource()
         {
             string text = _environment.SteamLinkSelected
-                ? "Streaming app: Steam Link · experimental inputs require Virtual Desktop."
-                : "Streaming app: Virtual Desktop · experimental inputs";
+                ? "Steam Link selected. These inputs require Virtual Desktop. Change the streaming app on Facial tracking."
+                : "Streaming app: Virtual Desktop";
             if (controllerSource.Text != text) controllerSource.Text = text;
             controllerSource.ForeColor = _environment.SteamLinkSelected ? Warning : Muted;
         }
@@ -572,17 +602,14 @@ internal sealed partial class HubForm
         _trackingSourceSetup.SelectedIndexChanged += (_, _) => UpdateControllerSource();
         controllersPage.VisibleChanged += (_, _) => { if (controllersPage.Visible) UpdateControllerSource(); };
         UpdateControllerSource();
-        Span(handsCard, controllerSourceRow, 1);
-        var opticalHeading = SectionCaption("OPTICAL FINGERS");
-        opticalHeading.Margin = new Padding(0, 12, 0, 4);
-        Span(handsCard, opticalHeading, 2);
-        Span(handsCard, _hybridHands, 3);
-        var thumbRestHeading = SectionCaption("THUMB-REST INPUT");
-        thumbRestHeading.Margin = new Padding(0, 14, 0, 4);
-        Span(handsCard, thumbRestHeading, 4);
-        Span(handsCard, _controllerTouchpad, 5);
-        LiveField(handsCard, 6, "Thumb-rest mode", _touchpadMode);
-        LiveField(handsCard, 7, "Apply mode to", _touchpadSide);
+        Span(handsCard, _hybridHands, 2);
+        var fingerHint = Info("Finger tracking needs Quest hand tracking, automatic switching and Singularity's Simultaneous Hands & Controllers.");
+        fingerHint.UseMnemonic = false;
+        fingerHint.Margin = new Padding(0, 4, 0, 8);
+        Span(handsCard, fingerHint, 3);
+        Span(handsCard, _controllerTouchpad, 4);
+        LiveField(handsCard, 5, "Thumb-rest mode", _touchpadMode);
+        LiveField(handsCard, 6, "Apply mode to", _touchpadSide);
         var swipeSettings = LiveFields();
         swipeSettings.Padding = Padding.Empty;
         swipeSettings.Margin = Padding.Empty;
@@ -599,47 +626,55 @@ internal sealed partial class HubForm
         swipeSliderRow.Controls.Add(_swipeSensitivity, 0, 0);
         swipeSliderRow.Controls.Add(_swipeSensitivityValue, 1, 0);
         LiveField(swipeSettings, 0, "Swipe sensitivity", swipeSliderRow);
-        Span(swipeSettings, Info("Lower is steadier; higher scrolls faster. Stop tracking, adjust, then Start tracking."), 1);
+        Span(swipeSettings, Info("Higher values scroll faster. Stop tracking before adjusting sensitivity."), 1);
         swipeSettings.Visible = _touchpadMode.SelectedIndex == 2;
         _touchpadMode.SelectedIndexChanged += (_, _) => swipeSettings.Visible = _touchpadMode.SelectedIndex == 2;
-        Span(handsCard, swipeSettings, 8);
-        _controllerModeHint.Margin = new Padding(0, 4, 0, 8);
-        Span(handsCard, _controllerModeHint, 9);
-        var handsPrerequisiteReminder = Info("Before use: turn on Quest hand tracking and automatic hand/controller switching, plus Singularity's Simultaneous Hands & Controllers mode.");
-        handsPrerequisiteReminder.Margin = new Padding(0, 2, 0, 12);
-        Span(handsCard, handsPrerequisiteReminder, 10);
-        Span(handsCard, ControllerCompatibilitySummary(), 11);
+        Span(handsCard, swipeSettings, 7);
+        _controllerModeHint.Margin = new Padding(0, 4, 0, 0);
+        Span(handsCard, _controllerModeHint, 8);
+        controllersLayout.Controls.Add(handsCard, 0, 0);
+
+        var compatibilityCard = LiveFields();
+        Span(compatibilityCard, SectionTitle("Setup and compatibility", HubIcon.Setup), 0);
+        Span(compatibilityCard, Info("Use Controller setup to install components with SteamVR closed. The compatibility check covers hand settings and components. Thumb-rest sensors are checked when tracking starts."), 1);
+        Span(compatibilityCard, ControllerCompatibilitySummary(), 2);
+        var handsActions = new BufferedFlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
+            WrapContents = true, Margin = Padding.Empty, Padding = Padding.Empty };
         _checkHandsButton.Margin = new Padding(0, 4, 8, 4);
+        handsActions.Controls.Add(_checkHandsButton);
+        var controllerSetup = SecondaryButton("Controller setup");
+        controllerSetup.Enabled = true;
+        controllerSetup.Margin = _checkHandsButton.Margin;
+        controllerSetup.AccessibleDescription = "Open Settings to install or remove controller components.";
+        handsActions.Controls.Add(controllerSetup);
+        Span(compatibilityCard, handsActions, 3);
+
         var handsDetails = LiveFields();
         handsDetails.BackColor = Inset;
         handsDetails.Padding = new Padding(12);
-        Span(handsDetails, Info("Left and right mean your own hands. This selection controls the extra thumb-rest input only; optical fingers and normal controller inputs remain available on both sides. Keep both controllers awake during the initial thumb-rest check, even when applying the mode to one side."), 0);
-        Span(handsDetails, _controllerBindingGuide, 1);
-        Span(handsDetails, Info("Dashboard and VRChat menu scrolling can be prepared automatically where supported. Choose your own actions for other games in SteamVR's binding editor."), 2);
-        Span(handsDetails, Info("Before the first finger test, leave Virtual Desktop's Emulate Index controllers off and Singularity's separate Frida Server off. Check ordinary hand tracking with empty hands first, then test real fingers while holding the controllers."), 3);
-        Span(handsDetails, Info("Start tracking applies the selected inputs. Stop tracking stops them. Close SteamVR before installing or removing the optional components."), 4);
-        Span(handsDetails, Info("If game FPS drops, press Stop tracking and keep the experimental inputs off. A compatibility check does not confirm performance in your game."), 5);
-        Span(handsDetails, HandsPrerequisites(includeAppSettings: true), 6);
-        Span(handsDetails, Info("Adds optical finger tracking while you hold the controllers; movement and buttons still come from the controllers. Connection and source settings are on Facial tracking."), 7);
-        var handsDisclosure = Details(handsCard, handsDetails, "hand and controller details", 13);
-        handsCard.Controls.Remove(handsDisclosure);
-        var handsActions = new BufferedFlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
-            WrapContents = true, Margin = Padding.Empty, Padding = Padding.Empty };
-        handsActions.Controls.Add(_checkHandsButton);
-        handsActions.Controls.Add(handsDisclosure);
-        Span(handsCard, handsActions, 12);
-        controllersLayout.Controls.Add(handsCard);
+        Span(handsDetails, HandsPrerequisites(includeAppSettings: true), 0);
+        Span(handsDetails, Info("For the first finger test, turn off Emulate Index controllers in Virtual Desktop and Frida Server in Singularity. Test with empty hands first, then hold the controllers and move your fingers."), 1);
+        Span(handsDetails, SectionCaption("Touch Pro thumb rests"), 2);
+        Span(handsDetails, Info("Keep both controllers awake for the first sensor check, even if you selected only one side. The side selection affects only the extra thumb-rest input."), 3);
+        Span(handsDetails, _controllerBindingGuide, 4);
+        Span(handsDetails, Info("If the game slows down, press Stop tracking and turn off both experimental inputs. The compatibility check cannot measure game performance."), 5);
+        Details(compatibilityCard, handsDetails, "hand and controller details", 4);
+        controllersLayout.Controls.Add(compatibilityCard, 0, 1);
 
-        var setupLayout = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
+        var setupLayout = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 1, Margin = Padding.Empty };
         setupLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var row = 0; row < 3; row++) setupLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        setupLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         setupPage.Controls.Add(setupLayout);
+        var settingsLayout = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+        settingsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var row = 0; row < 2; row++) settingsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        settingsPage.Controls.Add(settingsLayout);
         var connectionCard = Card(); connectionCard.Dock = DockStyle.Top;
         connectionCard.ColumnCount = 1;
         connectionCard.BackColor = Raised;
         connectionCard.Padding = new Padding(16);
         connectionCard.Controls.Add(SectionTitle("Connect your Quest Pro", HubIcon.Headset));
-        connectionCard.Controls.Add(Info("Connect a rooted Quest Pro for camera, gaze and controller features."));
+        connectionCard.Controls.Add(Info("Extra camera, gaze and controller features need a rooted Quest Pro with debugging authorised. Native face and eyes can skip this screen."));
         var connectionPicker = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 3, 0, 7) };
         connectionPicker.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         connectionPicker.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -706,16 +741,15 @@ internal sealed partial class HubForm
         setupSource.BackColor = Raised;
         setupSource.Padding = Padding.Empty;
         setupSource.Margin = Padding.Empty;
-        _outputRouteSetup.Margin = new Padding(0, 2, 0, 3);
-        setupSource.Controls.Add(_outputRouteSetup, 0, 0);
-        setupSource.SetColumnSpan(_outputRouteSetup, 2);
-        setupSource.Controls.Add(FieldLabel("Streaming app"), 0, 1);
+        setupSource.Controls.Add(FieldLabel("Streaming app"), 0, 0);
         _trackingSourceSetup.Margin = new Padding(0, 3, 0, 3);
         _trackingSourceSetup.AccessibleName = "Streaming app";
-        setupSource.Controls.Add(_trackingSourceSetup, 1, 1);
+        setupSource.Controls.Add(_trackingSourceSetup, 1, 0);
         _trackingSourceSetupNote.Margin = new Padding(0, 2, 0, 8);
 
         var streamerUpdaterControls = BuildStreamerUpdaterControls();
+        _pauseStreamerUpdater.Text = "Pause updater";
+        _restoreStreamerUpdater.Text = "Restore updater";
         _setupProgressContainer.Dock = DockStyle.Top;
         _setupProgressContainer.AutoSize = true;
         _setupProgressContainer.ColumnCount = 1;
@@ -736,6 +770,7 @@ internal sealed partial class HubForm
             TextAlign = ContentAlignment.MiddleLeft, ForeColor = TextPrimary,
             Font = new Font(UiFontName, 10F, FontStyle.Bold), Margin = Padding.Empty }, 0, 0);
         var viewSetupActivity = ActionButton("View setup activity", (_, _) => activityTab.PerformClick());
+        viewSetupActivity.VisualStyle = HubButtonStyle.Secondary;
         viewSetupActivity.Margin = Padding.Empty;
         setupProgressHeader.Controls.Add(viewSetupActivity, 1, 0);
         _setupProgressContainer.Controls.Add(setupProgressHeader, 0, 0);
@@ -766,7 +801,7 @@ internal sealed partial class HubForm
             setupPage.AutoScrollPosition = Point.Empty;
         };
         FitSetupProgressText();
-        _setupRuntimeButton.Click += async (_, _) => await RunSetupStepAsync("PC runtime setup", "setup-runtime.ps1", "PC runtime is ready.", "Next: choose your streaming app and enable OSC in VRChat.");
+        _setupRuntimeButton.Click += async (_, _) => await RunSelectedRuntimeSetupAsync();
         _setupGazeButton.Click += async (_, _) => await PrepareGazeAsync();
         _recoverGazeButton.Click += async (_, _) => await RecoverGazeAsync();
         _inspectGazeButton.Click += async (_, _) => await InspectGazeAsync();
@@ -775,15 +810,26 @@ internal sealed partial class HubForm
         runtimeCard.ColumnCount = 1;
         Span(runtimeCard, SectionTitle("Install the PC runtime", HubIcon.Desktop), 0);
         Span(runtimeCard, _setupRuntimeStatus, 1);
-        Span(runtimeCard, Info("Install the private Python runtime for camera, gaze or controller features. Keep Companion open until setup finishes."), 2);
-        Span(runtimeCard, _setupRuntimeButton, 3);
+        Span(runtimeCard, Info("Choose your GPU, then install the private Python runtime for extra tracking features. Native face and eyes need no Python; you can skip this step. Keep Companion open while installation runs."), 2);
+        Span(runtimeCard, BuildSetupGpuChoice(), 3);
+        Span(runtimeCard, _setupRuntimeButton, 4);
+        _setupRuntimeButton.VisualStyle = HubButtonStyle.Secondary;
+
+        var streamingCard = Card();
+        streamingCard.ColumnCount = 1;
+        Span(streamingCard, SectionTitle("Connect your streaming app", HubIcon.Headset), 0);
+        Span(streamingCard, Info("Choose the app you use with your Quest Pro, then enable its face and eye sharing settings."), 1);
+        Span(streamingCard, setupSource, 2);
+        Span(streamingCard, _trackingSourceSetupNote, 3);
+        _trackingSourceSetupNote.Tag = "responsive-info";
+        Span(streamingCard, Info("Keep your streaming app connected while completing setup."), 4);
 
         var vrchatCard = Card();
         vrchatCard.BackColor = Raised;
         vrchatCard.ColumnCount = 1;
         vrchatCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        Span(vrchatCard, SectionTitle("Face and eye output", HubIcon.Headset), 0);
-        Span(vrchatCard, setupSource, 1);
+        Span(vrchatCard, SectionTitle("Connect to VRChat", HubIcon.Headset), 0);
+        Span(vrchatCard, Info("Open VRChat. In its Action Menu, turn on OSC, then check the connection below. Use an avatar with face tracking to check expressions."), 1);
         var routeGuide = Info("");
         Span(vrchatCard, routeGuide, 2);
         var vrchatStatus = MirrorStatus(_directVrchatStatus, accessibleName: "VRChat OSC setup status");
@@ -794,13 +840,13 @@ internal sealed partial class HubForm
         var checkVrchatSetup = _checkVrchatSetupButton = SetupButton("Check VRChat connection");
         checkVrchatSetup.AccessibleName = "Check VRChat connection in setup";
         checkVrchatSetup.Click += (_, _) => CheckVrchatConnection();
-        _installBackupModuleButton.VisualStyle = HubButtonStyle.Primary;
+        _installBackupModuleButton.VisualStyle = HubButtonStyle.Secondary;
         var outputActions = new BufferedFlowLayoutPanel
         {
             Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true, Margin = Padding.Empty,
         };
-        foreach (var action in new[] { _installBackupModuleButton, checkVrchatSetup })
+        foreach (var action in new[] { checkVrchatSetup })
         {
             action.Dock = DockStyle.None;
             action.AutoSize = true;
@@ -809,29 +855,52 @@ internal sealed partial class HubForm
             outputActions.Controls.Add(action);
         }
         Span(vrchatCard, outputActions, 4);
-        Details(vrchatCard, _trackingSourceSetupNote, "streaming app instructions", 5);
+        var outputOptions = Card();
+        outputOptions.ColumnCount = 1;
+        outputOptions.BackColor = Inset;
+        outputOptions.Padding = new Padding(12);
+        // The route controller loads the saved preference after layout is built.
+        // Keep the fresh view on Direct; an unreadable saved value then changes
+        // this to no selection and exposes the recovery choice below.
+        _outputRouteSetup.SelectedIndex = 0;
+        _outputRouteSetup.Margin = new Padding(0, 2, 0, 3);
+        Span(outputOptions, Info("Direct to VRChat is recommended. Use the VRCFaceTracking backup if you need a different output route."), 0);
+        Span(outputOptions, _outputRouteSetup, 1);
+        Span(outputOptions, _installBackupModuleButton, 2);
+        var outputOptionsToggle = Details(vrchatCard, outputOptions, "other output options", 5);
 
         void ShowOutputRoute()
         {
             bool backup = _outputRouteSetup.SelectedIndex == 1;
+            bool needsChoice = _outputRouteSetup.SelectedIndex < 0;
             checkVrchatSetup.Text = checkVrchatLive.Text = backup ? "Check backup connection" : "Check VRChat connection";
             checkVrchatSetup.AccessibleName = checkVrchatSetup.Text + " in setup";
             checkVrchatLive.AccessibleDescription = backup
                 ? "Check whether the selected VRCFaceTracking module is active."
                 : "Check the current VRChat OSC connection and avatar input status.";
-            checkVrchatSetup.VisualStyle = backup ? HubButtonStyle.Secondary : HubButtonStyle.Primary;
+            checkVrchatSetup.VisualStyle = HubButtonStyle.Secondary;
             _installBackupModuleButton.Visible = backup;
-            routeGuide.Text = backup
+            if (backup || needsChoice)
+            {
+                outputOptions.Visible = true;
+                outputOptionsToggle.Text = outputOptionsToggle.AccessibleName = "Hide other output options";
+            }
+            routeGuide.Text = needsChoice
+                ? "Choose an output route below. Direct to VRChat is recommended for native face and eyes."
+                : backup
                 ? "Close VRCFaceTracking before installing the module. Reopen it and enable OSC in VRChat to test your avatar."
-                : VrchatOscGuidance;
-            liveRouteNote.Text = backup
+                : "Companion sends native face and eyes directly to VRChat while it is open. No root, ADB or Python is needed for this route.";
+            liveRouteNote.Text = needsChoice
+                ? "Choose an output route in First-time setup before checking native face and eye output."
+                : backup
                 ? "VRCFaceTracking sends native expressions to VRChat. Open First-time setup to manage its module or return to direct output."
-                : "Native face and eyes connect automatically while Companion is open. Use Start tracking and Stop tracking for optional features.";
+                : "Native face and eyes connect automatically while Companion is open.";
         }
         _outputRouteSetup.SelectedIndexChanged += (_, _) => ShowOutputRoute();
         ShowOutputRoute();
         setupLayout.Controls.Add(BuildGuidedSetupWorkspace(setupPage,
-            [vrchatCard, connectionCard, runtimeCard], () => liveTab.PerformClick()), 0, 0);
+            [vrchatCard, connectionCard, runtimeCard, streamingCard],
+            () => CompleteFirstTimeSetup(() => liveTab.PerformClick())), 0, 0);
 
         var headsetCompatibilityBody = BuildHeadsetCompatibilityCard();
         // The compact tool header supplies the title; retain all original
@@ -896,11 +965,11 @@ internal sealed partial class HubForm
         amdDetails.Controls.Add(_experimentalWindows10Rocm);
         amdDetails.Controls.Add(Info("AMD validates this Windows ROCm path on Windows 11. Windows 10 is experimental and still requires a mapped discrete Radeon plus successful training and inference checks."));
         Details(amdOptions, amdDetails, "AMD compatibility details", amdOptions.Controls.Count);
-        var optionalSetupTools = BuildOptionalToolsWorkspace(
+        var optionalSetupTools = BuildOptionalToolsWorkspace(settingsTab, settingsPage,
             new OptionalSetupGroup("Optional features",
-                new OptionalSetupTool("gaze setup", "Temporary independent eye gaze; Magisk users can skip this.", gazeOptions, _setupGazeStatus),
+                new OptionalSetupTool("gaze setup", "Temporary independent eye gaze; Magisk users can skip this.", gazeOptions, _setupGazeStatus, Shortcut: gazeSetup),
                 new OptionalSetupTool("AMD setup", "Experimental Radeon acceleration for tracking and training.", amdOptions, _setupAmdStatus),
-                new OptionalSetupTool("hands setup and uninstall", "Experimental optical fingers and thumb-rest input · Virtual Desktop only.", handsOptions)),
+                new OptionalSetupTool("hands setup and uninstall", "Experimental optical fingers and thumb-rest input · Virtual Desktop only.", handsOptions, Shortcut: controllerSetup)),
             new OptionalSetupGroup("Checks & Updates",
                 new OptionalSetupTool("headset compatibility", "Read-only checks for the connected Quest Pro, root access and firmware.", headsetCompatibilityBody),
                 new OptionalSetupTool("Windows Streamer updates", "Check, pause or restore the verified Windows updater.", streamerUpdaterControls,
@@ -911,22 +980,20 @@ internal sealed partial class HubForm
         var startupCard = Card();
         startupCard.ColumnCount = 1;
         startupCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        startupCard.Padding = new Padding(16, 8, 16, 10);
+        startupCard.Padding = new Padding(20, 16, 20, 14);
         _launchWithSteamVr.AccessibleName = _launchWithSteamVr.Text;
         _launchWithSteamVr.AccessibleDescription = "Open Companion automatically when SteamVR starts.";
         _steamVrStartupStatus.AccessibleName = "SteamVR startup status";
         _steamVrStartupStatus.Margin = new Padding(4, 2, 4, 0);
-        Span(startupCard, _launchWithSteamVr, 0);
-        Span(startupCard, _steamVrStartupStatus, 1);
-        setupLayout.Controls.Add(startupCard, 0, 1);
+        Span(startupCard, SectionTitle("Startup", HubIcon.Desktop), 0);
+        Span(startupCard, _launchWithSteamVr, 1);
+        Span(startupCard, _steamVrStartupStatus, 2);
+        settingsLayout.Controls.Add(startupCard, 0, 0);
 
         var optionalSetupCard = Card(); optionalSetupCard.ColumnCount = 1;
-        Span(optionalSetupCard, SectionTitle("Optional tools and recovery", HubIcon.Sliders), 0);
-        var optionalSetupNote = Info("Gaze, hands, Radeon acceleration, compatibility checks and repair.");
-        optionalSetupNote.Margin = new Padding(0, 0, 0, 4);
-        Span(optionalSetupCard, optionalSetupNote, 1);
-        Details(optionalSetupCard, optionalSetupTools, "optional tools and recovery", 2);
-        setupLayout.Controls.Add(optionalSetupCard, 0, 2);
+        Span(optionalSetupCard, SectionTitle("Tools and recovery", HubIcon.Settings), 0);
+        Span(optionalSetupCard, optionalSetupTools, 1);
+        settingsLayout.Controls.Add(optionalSetupCard, 0, 1);
 
         var personalLayout = new BufferedTableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
         personalLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -1214,8 +1281,12 @@ internal sealed partial class HubForm
                 {
                     if (ReferenceEquals(page, setupPage))
                     {
-                        _fitOptionalToolsWidth?.Invoke();
                         setupLayout.PerformLayout();
+                    }
+                    else if (ReferenceEquals(page, settingsPage))
+                    {
+                        _fitOptionalToolsWidth?.Invoke();
+                        settingsLayout.PerformLayout();
                     }
                     else if (ReferenceEquals(page, activityPage))
                     {
@@ -1319,8 +1390,13 @@ internal sealed partial class HubForm
                 StyleNavigationButton(tabs[item], item == index);
             }
             pageList[index].BringToFront();
+            // Programmatic shortcuts and accessibility actions can leave focus on
+            // the previous sidebar item. Keep keyboard activation on the selected page.
+            if (ActiveControl is DarkButton previous && previous != tabs[index] && tabs.Contains(previous))
+                ActiveControl = tabs[index];
             pageTitle.Text = tabs[index].Text;
             pageSubtitle.Text = navigation[index].Subtitle;
+            if (sidebarViewport.IsHandleCreated) sidebarViewport.ScrollControlIntoView(tabs[index]);
         }
         for (var index = 0; index < tabs.Length; index++)
         {
@@ -1329,19 +1405,17 @@ internal sealed partial class HubForm
         }
         ShowPage(_environment.HasOpenedBefore ? 1 : 0);
 
-        var footer = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, BackColor = ShellSurface, Padding = new Padding(12, 10, 12, 10), Margin = Padding.Empty };
+        var footer = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, BackColor = ShellSurface, Padding = new Padding(22, 10, 22, 10), Margin = Padding.Empty };
         footer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 400));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var footerIdentity = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty, Padding = Padding.Empty };
-        footerIdentity.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
-        footerIdentity.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        footerIdentity.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        _runStatus.AutoSize = false; _runStatus.Dock = DockStyle.Fill; _runStatus.TextAlign = ContentAlignment.MiddleLeft;
+        _runStatus.AutoSize = false;
+        _runStatus.Dock = DockStyle.Fill;
+        _runStatus.TextAlign = ContentAlignment.MiddleLeft;
         _runStatus.AutoEllipsis = true;
-        footerIdentity.Controls.Add(_runStatus, 0, 0);
+        footer.Controls.Add(_runStatus, 0, 0);
         var madeByCredit = new Label
         {
             Text = "Made by Fwooffy",
@@ -1351,7 +1425,7 @@ internal sealed partial class HubForm
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
         };
-        footerIdentity.Controls.Add(madeByCredit, 0, 1);
+        sidebarCredit.Controls.Add(madeByCredit, 0, 0);
         const string originalProject = "Qpro-Enhanced-FT";
         const string originalReleasesUrl = "https://github.com/n0tmast3r/Qpro-Enhanced-FT/releases";
         var originalCredit = new LinkLabel
@@ -1380,8 +1454,7 @@ internal sealed partial class HubForm
                 MessageBox.Show($"Could not open the original releases page: {error.Message}", "Open link", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
-        footerIdentity.Controls.Add(originalCredit, 0, 2);
-        footer.Controls.Add(footerIdentity, 0, 0);
+        sidebarCredit.Controls.Add(originalCredit, 0, 1);
         _start.Dock = DockStyle.None; _stop.Dock = DockStyle.None;
         _start.AccessibleDescription = "Start the selected optional tracking features.";
         _stop.AccessibleDescription = "Stop the optional tracking features and return to automatic native face and eyes.";
@@ -1402,19 +1475,9 @@ internal sealed partial class HubForm
             {
                 var scale = DeviceDpi / 96F;
                 int Px(int logical) => Math.Max(1, (int)Math.Ceiling(logical * scale));
-                // Use shared geometry instead of a hidden page's last control
-                // bounds, so changing pages cannot shift the fixed actions.
-                var sidebarWidth = (int)shell.ColumnStyles[0].Width;
-                var left = sidebarWidth + Px(22) + lowerFace.Padding.Left
-                    + (int)lowerFace.ColumnStyles[0].Width;
-                var right = sidebarWidth + Px(22)
-                    + Math.Min(Px(1160), Math.Max(1, main.ClientSize.Width - Px(44)
-                        - SystemInformation.VerticalScrollBarWidth)) - lowerFace.Padding.Right;
-                right = Math.Min(right, footer.ClientSize.Width - footer.Padding.Right);
-                left = Math.Min(left, right - Px(240));
-                var identityWidth = Math.Max(0, left - footer.Padding.Left);
-                var actionWidth = Math.Max(Px(120), (right - left) / 2);
-                var stopWidth = right - left - actionWidth;
+                var actionWidth = Math.Max(Px(145), TextRenderer.MeasureText(_start.Text, _start.Font).Width + Px(38));
+                var stopWidth = Math.Max(Px(135), TextRenderer.MeasureText(_stop.Text, _stop.Font).Width + Px(30));
+                var identityWidth = Math.Max(0, footer.ClientSize.Width - footer.Padding.Horizontal - actionWidth - stopWidth);
                 if ((int)footer.ColumnStyles[0].Width == identityWidth
                     && (int)footer.ColumnStyles[1].Width == actionWidth
                     && (int)footer.ColumnStyles[2].Width == stopWidth) return;
@@ -1431,25 +1494,19 @@ internal sealed partial class HubForm
         }
         shell.SizeChanged += (_, _) => FitFooterColumns();
         main.SizeChanged += (_, _) => FitFooterColumns();
-        _tongueModels.SizeChanged += (_, _) => FitFooterColumns();
-        lowerFace.SizeChanged += (_, _) => FitFooterColumns();
+        footer.SizeChanged += (_, _) => FitFooterColumns();
 
         void FitSidebarHeight()
         {
             var scale = DeviceDpi / 96F;
             int Px(int logical) => Math.Max(1, (int)Math.Ceiling(logical * scale));
-            var textWidth = Math.Max(Px(90), sidebar.Width - sidebar.Padding.Horizontal - Px(18));
-            var noticeHeight = Math.Max(Px(86), TextRenderer.MeasureText(sidebarNotice.Text,
-                sidebarNotice.Font, new Size(textWidth, int.MaxValue), TextFormatFlags.WordBreak).Height + Px(12));
             var baseHeight = sidebar.Padding.Vertical + (int)Math.Ceiling(
                 sidebar.RowStyles.Cast<RowStyle>().Take(tabs.Length + 1).Sum(style => style.Height));
+            sidebarCredit.Height = Math.Max(Px(42), madeByCredit.Font.Height + originalCredit.Font.Height + Px(8));
+            var creditHeight = sidebarCredit.Height + sidebarCredit.Margin.Vertical;
             var availableHeight = shell.ClientSize.Height - (int)Math.Ceiling(shell.RowStyles[1].Height);
-            // The compact sidebar keeps every navigation button; the
-            // decorative notice yields to them when the fixed footer needs room.
-            var showNotice = availableHeight >= baseHeight + noticeHeight + Px(4);
-            sidebarNotice.Visible = showNotice;
-            sidebar.RowStyles[tabs.Length + 1].Height = showNotice ? noticeHeight : 0;
-            sidebar.Height = baseHeight + (showNotice ? noticeHeight : 0);
+            sidebar.RowStyles[tabs.Length + 1].Height = Math.Max(creditHeight, availableHeight - baseHeight);
+            sidebar.Height = Math.Max(baseHeight + creditHeight, availableHeight);
         }
         shell.SizeChanged += (_, _) => FitSidebarHeight();
 
@@ -1463,7 +1520,7 @@ internal sealed partial class HubForm
             FitSidebarWidth();
             shell.SuspendLayout();
             main.SuspendLayout();
-            lowerFace.SuspendLayout();
+            featureSettings.SuspendLayout();
             try
             {
                 int TextHeight(Control control) => (int)Math.Ceiling(control.Font.GetHeight()) + Px(10);
@@ -1471,11 +1528,8 @@ internal sealed partial class HubForm
                 header.RowStyles[1].Height = Math.Max(Px(26), TextHeight(pageSubtitle));
                 main.RowStyles[0].Height = Math.Max(Px(96),
                     header.Padding.Vertical + (int)header.RowStyles[0].Height + (int)header.RowStyles[1].Height + Px(4));
-                var creditHeight = Math.Max(TextHeight(madeByCredit), TextHeight(originalCredit));
-                footerIdentity.RowStyles[0].Height = Math.Max(Px(30), TextHeight(_runStatus));
-                shell.RowStyles[1].Height = Math.Max(Px(110), footer.Padding.Vertical
-                    + (int)footerIdentity.RowStyles[0].Height + creditHeight * 2 + Px(8));
-                _start.Height = _stop.Height = Px(48);
+                shell.RowStyles[1].Height = Math.Max(Px(68), _runStatus.Font.Height + footer.Padding.Vertical + Px(12));
+                _start.Height = _stop.Height = Px(40);
                 var sidebarTextWidth = Math.Max(Px(90), sidebar.Width - sidebar.Padding.Horizontal - Px(18));
                 var brandSubtitleHeight = TextRenderer.MeasureText(brandSubtitle.Text, brandSubtitle.Font,
                     new Size(sidebarTextWidth, int.MaxValue), TextFormatFlags.WordBreak).Height;
@@ -1547,7 +1601,7 @@ internal sealed partial class HubForm
             }
             finally
             {
-                lowerFace.ResumeLayout(true);
+                featureSettings.ResumeLayout(true);
                 main.ResumeLayout(true);
                 shell.ResumeLayout(true);
             }

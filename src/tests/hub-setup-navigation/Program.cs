@@ -124,10 +124,13 @@ internal static class SetupNavigationTests
             Check(intersection.Width <= 0 || intersection.Height <= 0,
                 context + ": controls overlap: " + leaves[left].Text + " / " + leaves[right].Text);
         }
-        var steps = Descendants(page).OfType<Button>().Where(button =>
-            button.AccessibleName?.StartsWith("Setup section: ", StringComparison.Ordinal) == true).ToArray();
-        Check(steps.Length == 3 && steps.All(button => button.Width > 60 && button.Height >= 32),
-            context + ": compact step navigation is missing or compressed.");
+        if (page.AccessibleName == "First-time setup")
+        {
+            var title = Descendants(page).OfType<Label>().Single(label => label.AccessibleName == "Current setup step");
+            var next = NamedButton(form, "Continue setup");
+            Check(title.Visible && title.Text.StartsWith("Step ", StringComparison.Ordinal) && next.Visible && next.Height >= 32,
+                context + ": linear step navigation is missing or compressed.");
+        }
     }
 
     private static void CheckOptionalButtons(HubForm form, Panel page, Control body, string context)
@@ -191,6 +194,7 @@ internal static class SetupNavigationTests
             Check(complete(), $"{context} Status={status.Text}, checked={toggle.Checked}, enabled={toggle.Enabled}.");
         }
         form.Show();
+        NamedButton(form, "Settings").PerformClick();
         WaitFor(() => toggle.Enabled && status.Text == "Off in fixture", "SteamVR startup read never settled.");
         Check(!toggle.Checked && writes.IsEmpty, "Reading the initial SteamVR preference changed it.");
         PageOf(toggle).ScrollControlIntoView(toggle);
@@ -261,7 +265,7 @@ internal static class SetupNavigationTests
             return script == "setup-runtime.ps1" ? install.Task : Task.FromResult(script != "Pair-QproWireless.ps1");
         });
         runtime.PerformClick(); Pump(form);
-        Check(nextCalls.Count == 1 && nextCalls[0] is { Label: "PC runtime setup", Script: "setup-runtime.ps1", Arguments.Length: 0 },
+        Check(nextCalls.Count == 1 && nextCalls[0] is { Label: "PC runtime setup", Script: "setup-runtime.ps1" },
             "Install runtime did not dispatch the bundled installation route.");
         Check(progress.Visible && Field<bool>(form, "_setupActionRunning") && !runtime.Enabled &&
             !connectionMode.Enabled && !Field<ComboBox>(form, "_trackingSourceSetup").Enabled,
@@ -299,6 +303,266 @@ internal static class SetupNavigationTests
         Console.WriteLine("PASS setup button dispatch: PC runtime, Activity navigation, and four Wi-Fi actions with isolated commands.");
     }
 
+    private static void CheckUnreadableOutputPreference()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "qpro-unreadable-output-" + Guid.NewGuid().ToString("N"));
+        var config = Directory.CreateDirectory(Path.Combine(root, "config"));
+        var preference = Path.Combine(config.FullName, "face-output-route.txt");
+        File.WriteAllText(preference, "unrecognised-route-fixture");
+        using (var form = new HubForm(root, rememberLaunch: false, previewOnly: true, nativeIdleFactory: null,
+            faceOutputConfigDirectory: config.FullName, competingFaceHost: () => false, packageProvidesBackup: () => true)
+        {
+            StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), ShowInTaskbar = false,
+        })
+        {
+            form.Show(); form.SelectSetupScreenForPreview("vrchat"); Pump(form);
+            var route = Field<HubOutputRouteSwitch>(form, "_outputRouteSetup");
+            var page = PageOf(route);
+            Check(route.SelectedIndex == -1 && route.Visible && route.Enabled &&
+                Disclosure(form, "Hide other output options").Visible &&
+                Field<Label>(form, "_directVrchatStatus").Text.Contains("unreadable") &&
+                Descendants(page).OfType<Label>().Any(label => label.Visible && label.Text.StartsWith("Choose an output route below.")),
+                "Loading an unreadable saved preference hid the route choices or implied Direct output was selected.");
+            CheckGeometry(form, page, "Unreadable saved output preference");
+        }
+        Check(File.ReadAllText(preference) == "unrecognised-route-fixture" &&
+            Directory.EnumerateFiles(config.FullName).Count() == 1,
+            "Displaying an unreadable preference modified output configuration or created an owner lease.");
+        Console.WriteLine("PASS unreadable saved output preference exposes a truthful route choice without modifying it.");
+    }
+
+    private static void CheckSetupCompletionIsolation()
+    {
+        foreach (var finish in new[] { false, true })
+        {
+            var root = Path.Combine(Path.GetTempPath(), "qpro-onboarding-preview-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            using (var form = new HubForm(root, rememberLaunch: true, previewOnly: true)
+            {
+                StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), ShowInTaskbar = false,
+            })
+            {
+                form.Show();
+                form.SelectSetupScreenForPreview(finish ? "review" : "streaming"); Pump(form);
+                if (finish) { NamedButton(form, "Continue setup").PerformClick(); Pump(form); }
+                form.Close(); Pump(form);
+            }
+            Check(!Directory.EnumerateFileSystemEntries(root).Any(),
+                "A remembered preview wrote onboarding completion when finished or closed part-way.");
+        }
+        var legacyRoot = Path.Combine(Path.GetTempPath(), "qpro-onboarding-legacy-" + Guid.NewGuid().ToString("N"));
+        var config = Directory.CreateDirectory(Path.Combine(legacyRoot, "config"));
+        var marker = Path.Combine(config.FullName, "hub-opened.txt");
+        File.WriteAllText(marker, "opened");
+        using (var form = new HubForm(legacyRoot, rememberLaunch: false, previewOnly: true)
+        {
+            StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), ShowInTaskbar = false,
+        })
+        {
+            form.Show(); Pump(form);
+            Check(PageOf(Field<CheckBox>(form, "_tongue")).Visible,
+                "An existing onboarding marker no longer opens Facial tracking.");
+        }
+        Check(File.ReadAllText(marker) == "opened" && Directory.EnumerateFiles(config.FullName).Count() == 1,
+            "Preview launch changed a legacy onboarding marker.");
+        Console.WriteLine("PASS onboarding previews never save completion; legacy completed setup remains honoured.");
+    }
+
+    private static void CheckGoalBasedSetupFlow()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "qpro-goal-setup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        using var form = new HubForm(root, rememberLaunch: false, previewOnly: true)
+        {
+            StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000),
+            ShowInTaskbar = false, MinimumSize = Size.Empty, Size = new Size(1280, 900),
+        };
+        form.ApplyPreviewScenario("setup-connect", "VirtualDesktop");
+        form.Show(); Pump(form);
+        var page = PageOf(Field<Button>(form, "_setupRuntimeButton"));
+        var next = NamedButton(form, "Continue setup");
+        var back = NamedButton(form, "Previous setup step");
+        var skip = NamedButton(form, "Skip camera extras");
+        var current = Descendants(form).OfType<Label>().Single(label => label.AccessibleName == "Current setup step");
+        var options = form.CaptureLiveOptions();
+        var idle = OperationState(form);
+        Check(Field<int>(form, "_selectedSetupStep") == 3 && current.Text.StartsWith("Step 1 of 4") && !back.Enabled,
+            "A fresh setup did not start at the native goal choice.");
+        foreach (var size in new[] { new Size(1280, 900), new Size(780, 580) })
+        foreach (var enhanced in new[] { false, true })
+        {
+            form.Size = size;
+            form.SelectSetupScreenForPreview("welcome"); Pump(form);
+            var choice = Descendants(form).OfType<RadioButton>().Single(button => button.AccessibleName ==
+                (enhanced ? "Setup goal: Native + extra tracking" : "Setup goal: Native face and eyes"));
+            var description = Descendants(page).OfType<Label>().Single(label => label.Text == choice.AccessibleDescription);
+            Check(description.Cursor == Cursors.Hand && description.Text.Contains(enhanced ? "rooted Quest Pro" : "No root"),
+                "A setup goal did not explain the headset requirement or offer a clickable description.");
+            if (size.Width < 900)
+                typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(description, [EventArgs.Empty]);
+            else choice.PerformClick();
+            Pump(form);
+            Check(choice.Checked, "Choosing the setup goal from its description did not change the path.");
+            int[] path = enhanced ? [3, 4, 1, 2, 0, 5] : [3, 4, 0, 5];
+            for (var position = 0; position < path.Length; position++)
+            {
+                int id = path[position];
+                Check(Field<int>(form, "_selectedSetupStep") == id &&
+                    current.Text.StartsWith($"Step {position + 1} of {path.Length}"), "Goal setup entered the wrong screen or count.");
+                Check(skip.Visible == (enhanced && id is 1 or 2), "Skip camera extras appeared on an unrelated screen.");
+                Check(Field<ComboBox>(form, "_trackingSourceSetup").Visible == (id == 4),
+                    "Streaming selection was missing from its screen or leaked into another screen.");
+                Check(Descendants(page).OfType<DarkButton>().Count(button => button.Visible && button.VisualStyle == HubButtonStyle.Primary) == 1,
+                    $"Setup {id}/{enhanced}/{size.Width} has competing primary actions: " + string.Join(", ", Descendants(page).OfType<DarkButton>().Where(button => button.Visible).Select(button => button.Text + "=" + button.VisualStyle)));
+                if (id == 4)
+                {
+                    Check(Field<Label>(form, "_trackingSourceSetupNote").Visible &&
+                        Field<Label>(form, "_trackingSourceSetupNote").Text.Contains("Forward tracking data to PC"),
+                        "Basic streaming instructions require another disclosure click.");
+                }
+                if (id == 0)
+                    Check(!Field<HubOutputRouteSwitch>(form, "_outputRouteSetup").Visible,
+                        "Technical backup output options dominate the default VRChat screen.");
+                CheckGeometry(form, page, $"Goal {enhanced}/{size.Width}/{id}");
+                Check(OperationState(form) == idle && form.CaptureLiveOptions() == options &&
+                    !Directory.EnumerateFileSystemEntries(root).Any(), "Goal navigation enabled features, started work or saved settings.");
+                if (position < path.Length - 1) { next.PerformClick(); Pump(form); }
+            }
+            var status = Field<Label>(form, "_directVrchatStatus");
+            var summary = Descendants(page).OfType<Label>().Single(label => label.AccessibleName == "Setup review: VRChat output");
+            Check(summary.Visible && summary.Text.EndsWith(status.Text) && !status.Text.Contains("Complete"),
+                "Unchecked navigation claimed a verified connection in the review.");
+            foreach (var name in new[] { "Headset for extras", "PC runtime for extras" })
+            {
+                var extrasSummary = Descendants(page).OfType<Label>().Single(label => label.AccessibleName == "Setup review: " + name);
+                Check(enhanced || extrasSummary.Text.Contains("Not needed for your selected setup") && extrasSummary.ForeColor == HubForm.Muted,
+                    "Native setup review reported an unnecessary headset/runtime warning.");
+            }
+            var nextHint = Descendants(page).OfType<Label>().Single(label => label.AccessibleName == "Next step after setup");
+            Check(nextHint.Visible && nextHint.Text.Contains("Start tracking") == enhanced,
+                "Native-only review asked the user to start extra tracking.");
+            var previousStatus = status.Text;
+            status.Text = "Waiting for VRChat · changed fixture"; Pump(form);
+            Check(summary.Text.EndsWith(status.Text), "The review stopped mirroring actual output readiness.");
+            status.Text = previousStatus; Pump(form);
+            for (var position = path.Length - 2; position >= 0; position--)
+            {
+                back.PerformClick(); Pump(form);
+                Check(Field<int>(form, "_selectedSetupStep") == path[position], "Back did not follow the selected goal path.");
+            }
+        }
+        foreach (string screen in new[] { "headset", "runtime" })
+        {
+            form.SelectSetupScreenForPreview(screen, cameraExtras: true); Pump(form);
+            skip.PerformClick(); Pump(form);
+            Check(!Field<bool>(form, "_setupCameraExtras") && Field<int>(form, "_selectedSetupStep") == 0 &&
+                current.Text.StartsWith("Step 3 of 4") && OperationState(form) == idle && form.CaptureLiveOptions() == options,
+                "Skipping camera extras changed tracking features or failed to continue on the native path.");
+        }
+        form.SelectSetupScreenForPreview("vrchat"); Pump(form);
+        var routeChoice = Field<HubOutputRouteSwitch>(form, "_outputRouteSetup");
+        routeChoice.SelectedIndex = -1; Pump(form);
+        Check(routeChoice.Visible && Disclosure(form, "Hide other output options").Visible &&
+            Descendants(page).OfType<Label>().Any(label => label.Visible && label.Text.StartsWith("Choose an output route below.")),
+            "An unreadable output preference hid the required route choice or claimed Direct was selected.");
+        Check(OperationState(form) == idle && !Directory.EnumerateFileSystemEntries(root).Any(),
+            "Showing an invalid output preference started work or wrote settings.");
+        routeChoice.SelectedIndex = 0; Pump(form);
+        form.SelectSetupScreenForPreview("review"); Pump(form);
+        Check(next.Text == "Open facial tracking", "Review has an unexpected launch action.");
+        next.PerformClick(); Pump(form);
+        Check(PageOf(Field<CheckBox>(form, "_tongue")).Visible && OperationState(form) == idle,
+            "Finishing setup started tracking or failed to open Facial tracking.");
+        Console.WriteLine("PASS goal setup: four native or six extra-feature screens, inline instructions, truthful review and safe skipping.");
+    }
+
+    private static void CheckGpuSetupRouting()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "qpro-gpu-setup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        using var form = new HubForm(root, rememberLaunch: false, previewOnly: true)
+        {
+            StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000),
+            ShowInTaskbar = false, MinimumSize = Size.Empty, Size = new Size(780, 580),
+        };
+        form.Show(); form.SelectSetupStepForPreview(2); Pump(form);
+        var choice = Field<ComboBox>(form, "_setupGpuType");
+        var install = Field<Button>(form, "_setupRuntimeButton");
+        var calls = new List<(string Script, string[] Arguments)>();
+        bool succeed = true;
+        bool cancel = false;
+        form.ConfigurePreviewSetupCommands((_, script, arguments) =>
+        {
+            calls.Add((script, arguments));
+            return cancel ? Task.FromCanceled<bool>(new CancellationToken(true)) : Task.FromResult(succeed);
+        });
+        void Install()
+        {
+            var task = (Task)typeof(HubForm).GetMethod("RunSelectedRuntimeSetupAsync", Private)!.Invoke(form, null)!;
+            var until = Environment.TickCount64 + 8000;
+            while (!task.IsCompleted && Environment.TickCount64 < until) Pump(form);
+            Check(task.IsCompleted, "Selected GPU setup did not settle in the isolated fixture.");
+            task.GetAwaiter().GetResult();
+            Pump(form);
+        }
+        foreach (var (id, backend) in new[] { ("nvidia", "Cuda"), ("cpu", "Cpu") })
+        {
+            var idle = OperationState(form);
+            calls.Clear();
+            choice.SelectedItem = HubSetupGpuOption.FromId(id); Pump(form);
+            Check(OperationState(form) == idle && calls.Count == 0 && !Directory.EnumerateFileSystemEntries(root).Any(),
+                "Choosing " + id + " installed components or wrote preview settings.");
+            Install();
+            Check(calls.Count == 1 && calls[0].Script == "setup-runtime.ps1" &&
+                calls[0].Arguments.SequenceEqual(new[] { "-Backend", backend }),
+                "The " + id + " GPU choice did not reach the runtime installer.");
+        }
+        typeof(HubForm).GetField("_amdGpuSupported", Private)!.SetValue(form, true);
+        if (HubRocmOsPolicy.IsWindows10OptInEligible(Environment.OSVersion.Version.Build))
+            Field<CheckBox>(form, "_experimentalWindows10Rocm").Checked = true;
+        if (HubRocmOsPolicy.CanInstall(Environment.OSVersion.Version.Build,
+                Field<CheckBox>(form, "_experimentalWindows10Rocm").Checked))
+        {
+            choice.SelectedItem = HubSetupGpuOption.FromId("amd"); Pump(form);
+            calls.Clear(); Install();
+            Check(calls.Select(call => call.Script).SequenceEqual(new[] { "setup-runtime.ps1", "Install-QproRocm.ps1" }),
+                "AMD setup did not install the base runtime before ROCm.");
+            Check(calls[0].Arguments.SequenceEqual(new[] { "-SharedRuntime" }),
+                "AMD setup did not explicitly prepare the shared base runtime.");
+            foreach (var cancelled in new[] { false, true })
+            {
+                calls.Clear(); succeed = false; cancel = cancelled; Install();
+                Check(calls.Count == 1 && calls[0].Script == "setup-runtime.ps1",
+                    "AMD setup continued to ROCm after the base runtime failed or was cancelled.");
+            }
+            calls.Clear();
+            var heldBase = new TaskCompletionSource<bool>();
+            form.ConfigurePreviewSetupCommands((_, script, arguments) =>
+            {
+                calls.Add((script, arguments));
+                return heldBase.Task;
+            });
+            var pending = (Task)typeof(HubForm).GetMethod("RunSelectedRuntimeSetupAsync", Private)!.Invoke(form, null)!;
+            Pump(form);
+            Check(calls.Count == 1 && !pending.IsCompleted && !choice.Enabled && !install.Enabled,
+                "A pending base-runtime setup did not lock the selected GPU and install action.");
+            install.PerformClick(); Pump(form);
+            Check(!pending.IsCompleted && calls.Count == 1,
+                "A second setup request overlapped the pending base-runtime install.");
+            typeof(HubForm).GetField("_closingInProgress", Private)!.SetValue(form, true);
+            heldBase.SetResult(true);
+            var until = Environment.TickCount64 + 8000;
+            while (!pending.IsCompleted && Environment.TickCount64 < until) Pump(form);
+            Check(pending.IsCompleted && calls.Count == 1,
+                "Closing Companion while the base runtime completed still started ROCm.");
+            pending.GetAwaiter().GetResult();
+            typeof(HubForm).GetField("_closingInProgress", Private)!.SetValue(form, false);
+        }
+        Check(!Directory.EnumerateFileSystemEntries(root).Any(), "GPU setup preview wrote runtime or preference files.");
+        Console.WriteLine("PASS GPU setup choices dispatch selected backends; AMD follows successful base runtime only.");
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -315,6 +579,8 @@ internal static class SetupNavigationTests
             try
             {
                 if (args is ["--startup-clicks"]) CheckSteamVrStartupClicks();
+                else if (args is ["--goals"]) { CheckGoalBasedSetupFlow(); CheckSetupCompletionIsolation(); CheckUnreadableOutputPreference(); }
+                else if (args is ["--route-choice"]) CheckUnreadableOutputPreference();
                 else Run(args);
             }
             catch (Exception error) { Console.Error.WriteLine(error); result = 1; }
@@ -335,6 +601,10 @@ internal static class SetupNavigationTests
         if (_captures is not null) Directory.CreateDirectory(_captures);
         CheckSteamVrStartupClicks();
         CheckSetupActionRouting();
+        CheckGoalBasedSetupFlow();
+        CheckSetupCompletionIsolation();
+        CheckUnreadableOutputPreference();
+        CheckGpuSetupRouting();
         var root = Path.Combine(Path.GetTempPath(), "qpro-setup-navigation-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var beforePreferences = PreferenceFingerprint(root);
@@ -343,13 +613,28 @@ internal static class SetupNavigationTests
                  ShowInTaskbar = false, MinimumSize = Size.Empty, Size = new Size(1280, 900) })
         {
             form.ApplyPreviewScenario("setup-connect", "VirtualDesktop");
+            form.SelectSetupScreenForPreview("vrchat", cameraExtras: true);
             form.Show(); Pump(form);
             var setupTab = NamedButton(form, "First-time setup");
             var page = PageOf(Field<Button>(form, "_setupRuntimeButton"));
+            var setupPage = page;
+            var settingsPage = PageOf(Field<CheckBox>(form, "_launchWithSteamVr"));
             var livePage = PageOf(Field<CheckBox>(form, "_tongue"));
-            var stepButtons = new[] { "Setup section: VRChat output", "Setup section: Headset", "Setup section: PC runtime" }
-                .Select(name => NamedButton(form, name)).ToArray();
-            var features = NamedButton(form, "Choose tracking features");
+            var previous = NamedButton(form, "Previous setup step");
+            var next = NamedButton(form, "Continue setup");
+            var currentTitle = Descendants(form).OfType<Label>().Single(label => label.AccessibleName == "Current setup step");
+            void SelectStep(int requested)
+            {
+                int[] path = [3, 4, 1, 2, 0, 5];
+                var until = Environment.TickCount64 + 8000;
+                while (Field<int>(form, "_selectedSetupStep") != requested)
+                {
+                    Check(Environment.TickCount64 < until, "Linear setup did not reach the requested screen.");
+                    if (Array.IndexOf(path, Field<int>(form, "_selectedSetupStep")) > Array.IndexOf(path, requested)) previous.PerformClick();
+                    else next.PerformClick();
+                    Pump(form);
+                }
+            }
             var checkVrchat = NamedButton(form, "Check VRChat connection in setup");
             var vrchatSetupStatus = Descendants(form).OfType<Label>().Single(label => label.AccessibleName == "VRChat OSC setup status");
             var fieldNames = new[] { "_connectionMode", "_wirelessAddress", "_pairingEndpoint", "_pairingCode",
@@ -368,16 +653,19 @@ internal static class SetupNavigationTests
             var installBackup = Field<Button>(form, "_installBackupModuleButton");
             var direct = route.Controls.OfType<RadioButton>().Single(radio => radio.AccessibleName == "Direct to VRChat");
             var backup = route.Controls.OfType<RadioButton>().Single(radio => radio.AccessibleName == "VRCFaceTracking backup");
-            Check(route.Visible && direct.Checked && !backup.Checked && route.SelectedIndex == 0 && checkVrchat.Visible &&
+            Check(!route.Visible && direct.Checked && !backup.Checked && route.SelectedIndex == 0 && checkVrchat.Visible &&
                 !installBackup.Visible && !checkUsb.Visible && direct.TabStop && !backup.TabStop &&
                 direct.AccessibilityObject.Role == AccessibleRole.RadioButton && backup.AccessibilityObject.Role == AccessibleRole.RadioButton,
-                "Fresh setup did not expose Direct as the selected accessible output choice.");
+                "Fresh VRChat setup did not keep Direct selected and backup options secondary.");
+            Disclosure(form, "Show other output options").PerformClick(); Pump(form);
             var startup = Field<CheckBox>(form, "_launchWithSteamVr");
             var startupStatus = Field<Label>(form, "_steamVrStartupStatus");
-            Check(startup.Visible && startupStatus.Visible && PageOf(startup) == page &&
+            Check(!startup.Visible && !startupStatus.Visible && settingsPage != page && settingsPage.AccessibleName == "Settings" &&
                   startupStatus.Parent == startup.Parent && !string.IsNullOrWhiteSpace(startupStatus.Text),
-                "First-time setup did not expose the SteamVR startup preference and its status.");
-            stepButtons[1].PerformClick(); Pump(form);
+                "Startup settings leaked into First-time setup or were lost from Settings.");
+            Check(!Descendants(page).OfType<Button>().Any(button => button.AccessibleName?.StartsWith("Setup section:") == true),
+                "First-time setup still exposes category tabs instead of linear navigation.");
+            SelectStep(1); Pump(form);
             Check(checkUsb.Visible && checkUsb.Enabled && forgetUsb.Visible && !forgetUsb.Enabled,
                 "An empty USB setup must allow checking and disable Forget until it has a remembered headset.");
             foreach (var action in new[] { checkUsb, forgetUsb })
@@ -404,12 +692,16 @@ internal static class SetupNavigationTests
                 Check(Field<Button>(form, "_setupRuntimeButton").Visible == (step == 2) &&
                     Field<Label>(form, "_setupRuntimeStatus").Visible == (step == 2),
                     context + ": runtime controls are missing or leaked into another step.");
-                Check(Field<ComboBox>(form, "_trackingSourceSetup").Visible == (step == 0) &&
+                Check(!Field<ComboBox>(form, "_trackingSourceSetup").Visible &&
                     checkVrchat.Visible == (step == 0) && vrchatSetupStatus.Visible == (step == 0),
                     context + ": VRChat setup action/status is missing or another action leaked.");
-                Check(features.Visible && features.Enabled, context + ": tracking features are unreachable from setup.");
-                Check(stepButtons.Count(button => button.AccessibleDescription?.StartsWith("Current setup section.", StringComparison.Ordinal) == true) == 1,
-                    context + ": selected step is not exposed accessibly.");
+                Check(next.Visible && next.Enabled, context + ": tracking features are unreachable from setup.");
+                var position = step switch { 0 => 5, 1 => 3, _ => 4 };
+                Check(currentTitle.Visible && currentTitle.Text.StartsWith($"Step {position} of 6", StringComparison.Ordinal) &&
+                    previous.Enabled && next.Text == "Continue",
+                    context + ": current step or linear navigation is incorrect.");
+                Check(!startup.Visible && !startupStatus.Visible && !Field<Button>(form, "_setupGazeButton").Visible,
+                    context + ": advanced settings leaked into the wizard.");
                 foreach (var item in original)
                     Check(ReferenceEquals(Field<Control>(form, item.Key), item.Value) && item.Value.Handle == handles[item.Key],
                         context + ": navigation recreated an original control: " + item.Key);
@@ -418,16 +710,16 @@ internal static class SetupNavigationTests
 
             for (var step = 0; step < 3; step++)
             {
-                stepButtons[step].PerformClick(); Pump(form);
+                SelectStep(step); Pump(form);
                 AssertStep(step, wireless: false, "USB step " + (step + 1));
                 CheckGeometry(form, page, "USB step " + (step + 1));
                 Capture(form, "setup-usb-step-" + (step + 1));
             }
-            stepButtons[0].PerformClick(); Pump(form);
+            SelectStep(0); Pump(form);
             AssertStep(0, false, "Return to output");
             Check(Field<Label>(form, "_setupRuntimeStatus").Text.Contains("Optional for native face and eyes"),
                 "Native face setup implied an unavailable PC runtime was required.");
-            features.PerformClick(); Pump(form);
+            SelectStep(5); next.PerformClick(); Pump(form);
             Check(livePage.Visible && !page.Visible, "Final navigation did not open Facial tracking.");
             Check(Descendants(livePage).OfType<Label>().Any(label => label.Visible &&
                 label.Text.Contains("Native face and eyes connect automatically")) &&
@@ -438,6 +730,8 @@ internal static class SetupNavigationTests
             var connectionDetails = Disclosure(form, "Show connection and camera settings");
             connectionDetails.PerformClick(); Pump(form);
             Descendants(livePage).OfType<Button>().Single(button => button.Text == "Open setup").PerformClick(); Pump(form);
+            Check(Field<int>(form, "_selectedSetupStep") == 3, "Open setup did not return to the goal screen.");
+            SelectStep(0); Pump(form);
             AssertStep(0, false, "Open setup from Facial tracking");
 
             var sources = new[] { "_directVrchatStatus", "_usbStatus" }.Select(name => Field<Label>(form, name)).ToArray();
@@ -482,7 +776,7 @@ internal static class SetupNavigationTests
                 noWork = OperationState(form);
                 for (var step = 0; step < 3; step++)
                 {
-                    stepButtons[step].PerformClick(); Pump(form);
+                    SelectStep(step); Pump(form);
                     AssertStep(step, false, scenario + "/" + source + "/" + step);
                 }
                 Check(Field<ComboBox>(form, "_trackingSourceSetup").SelectedIndex == (source == "SteamLink" ? 1 : 0),
@@ -505,7 +799,7 @@ internal static class SetupNavigationTests
                 form.Size = size; Pump(form);
                 for (var step = 0; step < 3; step++)
                 {
-                    stepButtons[step].PerformClick(); Pump(form);
+                    SelectStep(step); Pump(form);
                     var context = "Wi-Fi " + size.Width + "x" + size.Height + " step " + (step + 1);
                     AssertStep(step, true, context);
                     CheckGeometry(form, page, context);
@@ -519,10 +813,11 @@ internal static class SetupNavigationTests
 
             form.ApplyPreviewScenario("magisk", "SteamLink"); Pump(form);
             noWork = OperationState(form);
-            var optional = Disclosure(form, "Show optional tools and recovery");
+            NamedButton(form, "Settings").PerformClick(); Pump(form);
+            page = settingsPage;
+            var optional = NamedButton(form, "Optional tools category: Optional features").Parent!.Parent!;
             Check(!Field<Button>(form, "_setupGazeButton").Visible && optional.Visible,
                 "Optional gaze actions were visible before opening the extras.");
-            optional.PerformClick(); Pump(form);
             Disclosure(form, "Show gaze setup").PerformClick(); Pump(form);
             Check(Field<Button>(form, "_setupGazeButton").Visible && Field<Button>(form, "_inspectGazeButton").Visible &&
                 !Field<Button>(form, "_setupGazeButton").Enabled && !Field<Button>(form, "_inspectGazeButton").Enabled &&
@@ -679,12 +974,13 @@ internal static class SetupNavigationTests
                 CheckGeometry(form, page, "Restored optional tool " + tool);
                 CheckOptionalButtons(form, page, optional.Parent!, "Restored optional tool " + tool);
             }
-            Disclosure(form, "Hide optional tools and recovery").PerformClick(); Pump(form);
+            Disclosure(form, "Hide gaze recovery tools").PerformClick(); Pump(form);
             Check(!Descendants(page).Any(control => control.Visible && Equals(control.Tag, "optional-tool-body")),
                 "Closing optional tools left a tool body visible.");
             AssertNoWork("Close optional tools");
 
-            form.ApplyPreviewScenario("steamvr-startup", "VirtualDesktop"); Pump(form);
+            form.ApplyPreviewScenario("steamvr-startup", "VirtualDesktop");
+            NamedButton(form, "Settings").PerformClick(); Pump(form);
             Check(startup.Checked && startupStatus.Text.Contains("On") && startupStatus.Text.Contains("sample"),
                 "The startup preview does not show the opted-in SteamVR state.");
             form.Size = new Size(780, 580);
@@ -699,7 +995,12 @@ internal static class SetupNavigationTests
                 compactViewport.Contains(startupStatus.RectangleToScreen(startupStatus.ClientRectangle)) &&
                 !page.HorizontalScroll.Visible, $"Compact setup clipped the disabled startup control or its explanation. View={compactViewport}, toggle={startup.RectangleToScreen(startup.ClientRectangle)}, status={startupStatus.RectangleToScreen(startupStatus.ClientRectangle)}.");
             startup.Enabled = true;
-            stepButtons[2].PerformClick();
+            page = setupPage;
+            setupTab.PerformClick(); Pump(form);
+            SelectStep(2);
+            SelectStep(5);
+            next.PerformClick(); Pump(form);
+            Check(livePage.Visible && !page.Visible, "Finishing the wizard did not open tracking features.");
             facialTab.PerformClick();
             form.ApplyPreviewScenario("direct-unavailable", "VirtualDesktop"); Pump(form);
             var offerBackup = Field<Button>(form, "_useBackupOutputButton");
@@ -735,12 +1036,13 @@ internal static class SetupNavigationTests
                     checkVrchat.Visible && checkVrchat.Text == "Check backup connection" &&
                     vrchatSetupStatus.Text.Contains("Backup module"), "Backup setup exposed the wrong route actions.");
                 var viewport = page.RectangleToScreen(page.ClientRectangle);
+                page.ScrollControlIntoView(installBackup); Pump(form);
                 Check(viewport.Contains(installBackup.RectangleToScreen(installBackup.ClientRectangle)),
                     $"{size.Width}px setup hides the backup installer. View={viewport}, button={installBackup.RectangleToScreen(installBackup.ClientRectangle)}, scroll={page.AutoScrollPosition}.");
                 var installBounds = installBackup.RectangleToScreen(installBackup.ClientRectangle);
                 var checkBounds = checkVrchat.RectangleToScreen(checkVrchat.ClientRectangle);
-                Check(viewport.Contains(checkBounds) && installBounds.Y == checkBounds.Y && installBounds.Right < checkBounds.Left,
-                    size.Width + "px setup separated the backup install and connection check.");
+                Check(checkVrchat.Visible && checkBounds.Bottom < installBounds.Top,
+                    size.Width + "px backup options obscured the main connection check.");
                 CheckGeometry(form, page, size.Width + "px backup output");
                 Capture(form, "backup-" + size.Width);
                 direct.PerformClick(); Pump(form);

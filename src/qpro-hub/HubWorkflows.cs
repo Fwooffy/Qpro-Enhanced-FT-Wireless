@@ -626,8 +626,8 @@ internal sealed partial class HubForm
             : "an authorized Quest over USB — connect the cable and approve debugging");
         else if (needsHeadsetRuntime && await QuestIdentityProblemAsync() is { } identityProblem) missing.Add(identityProblem);
         if ((_environment.SteamLinkSelected || _hybridHands.Checked || _controllerTouchpad.Checked) && !HubProcessProbe.AnyRunning("vrserver")) missing.Add("SteamVR");
-        if (needsHeadsetRuntime && !BackendReady()) missing.Add("the PC runtime — use First-time setup: Install runtime");
-        if (_gaze.Checked && !EyeModelReady()) missing.Add("the locally prepared gaze patch — use First-time setup: Optional independent gaze");
+        if (needsHeadsetRuntime && !BackendReady()) missing.Add("the PC runtime — choose Native + extra tracking in First-time setup and install the PC runtime");
+        if (_gaze.Checked && !EyeModelReady()) missing.Add("the locally prepared gaze patch — open Settings > Optional features > Gaze setup, then choose Prepare gaze");
         if (_gaze.Checked && _eyeProfiles.SelectedItem is null) missing.Add("an eye profile");
         if (_tongue.Checked && _tongueModels.SelectedItem is null) missing.Add("a paired tongue model");
         if (_pupil.Checked && !File.Exists(Path.Combine(_root, "pupil_dilation.py"))) missing.Add("the pupil estimation script — re-extract the complete release");
@@ -879,7 +879,7 @@ internal sealed partial class HubForm
                 if (ControllerCleanupUnconfirmed)
                     AppendLog("Controller restoration remains unconfirmed. Other Qpro live processes stopped and native cheek values were restored. Keep controller input off; stop SteamVR, restart the headset and reopen the Hub before checking controller compatibility.");
                 if (gazeRestoreFailed)
-                    AppendLog("Qpro live processes stopped, but eye-model recovery was not confirmed. Use Recover Qpro gaze in First-time setup and check Activity before starting gaze again.");
+                    AppendLog("Qpro live processes stopped, but eye-model recovery was not confirmed. Open Settings > Recovery > Gaze recovery tools, choose Recover Qpro gaze and check Activity before starting gaze again.");
                 else if (!ControllerCleanupUnconfirmed)
                     AppendLog("Tracking stopped. The foreground session released its VRChat outputs.");
             }

@@ -29,7 +29,7 @@ internal static class StartupTests
             var usableMs = elapsed.Elapsed.TotalMilliseconds;
             var controls = Descendants(form).ToArray();
             var tabs = controls.OfType<Button>().Where(button => Equals(button.Tag, "workflow-tab")).ToArray();
-            Check(tabs.Length == 6, "Startup lost a navigation page.");
+            Check(tabs.Length == 8, "Startup lost a navigation page.");
             var setup = tabs.Single(button => button.AccessibleName == "First-time setup");
             Check(setup.Enabled && setup.Visible && form.Location.X < 0, "First-time setup was not usable offscreen.");
             var pages = controls.OfType<Panel>().Where(panel => Equals(panel.Tag, "hub-page")).ToArray();
@@ -37,6 +37,10 @@ internal static class StartupTests
             var startupPage = pages.Single(page => page.Visible);
             Check(controls.OfType<Label>().Any(label => label.Visible && label.Text == "First-time setup")
                 && !startupPage.HorizontalScroll.Visible, "Startup did not settle on usable Setup.");
+            Check(controls.OfType<Label>().Any(label => label.Visible && label.AccessibleName == "Current setup step" &&
+                label.Text.StartsWith("Step 1 of 4")) && controls.OfType<RadioButton>().Any(choice => choice.Visible &&
+                choice.AccessibleName == "Setup goal: Native face and eyes" && choice.Checked),
+                "Fresh startup skipped the native-first goal screen.");
             var flags = BindingFlags.NonPublic | BindingFlags.Instance;
             var runStatus = (Label)type.GetField("_runStatus", flags)!.GetValue(form)!;
             Check(runStatus.Visible && runStatus.Height > 0, "Startup footer was unavailable.");

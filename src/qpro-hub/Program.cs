@@ -105,6 +105,13 @@ internal static class Program
                 }
                 if (args.Any(value => value.Equals("--preview-wireless", StringComparison.OrdinalIgnoreCase)))
                     form.ApplySetupWirelessPreview();
+                var setupScreenArgument = Array.FindIndex(args, value => value.Equals("--preview-setup-screen", StringComparison.OrdinalIgnoreCase));
+                if (setupScreenArgument >= 0)
+                {
+                    if (setupScreenArgument + 1 >= args.Length) throw new ArgumentException("--preview-setup-screen requires a screen name.");
+                    form.SelectSetupScreenForPreview(args[setupScreenArgument + 1],
+                        args.Any(value => value.Equals("--preview-setup-extras", StringComparison.OrdinalIgnoreCase)));
+                }
                 Application.DoEvents();
                 var expandArgument = Array.FindIndex(args, value => value.Equals("--preview-expand", StringComparison.OrdinalIgnoreCase));
                 if (expandArgument >= 0)

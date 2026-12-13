@@ -56,6 +56,7 @@ internal static class TrackingButtonFixtures
         }
         Click("Facial tracking");
         Check(!Field<Button>("_useBackupOutputButton").Visible, "Initial discovery offered the backup before an actionable failure.");
+        Click("Show cheek adjustment details");
         foreach (var name in new[] { "_gaze", "_tongue", "_pupil", "_individualCheekPuff", "_individualCheekSuck", "_eyebrowBoost" })
         {
             CheckToggle(name, true);
@@ -64,7 +65,7 @@ internal static class TrackingButtonFixtures
         Check(!Field<Button>("_start").Enabled && !Field<Button>("_stop").Enabled, "Idle footer offered an empty optional session.");
         Disclosure("eye settings and guidance");
         Disclosure("tongue settings");
-        Disclosure("cheek adjustment details");
+        Click("Hide cheek adjustment details");
         Click("Show connection and camera settings");
         foreach (var name in new[] { "_cameraPreview", "_trackingStopSound" })
         {
@@ -73,10 +74,12 @@ internal static class TrackingButtonFixtures
         }
         Directory.CreateDirectory(Path.Combine(root, "calibration"));
         File.WriteAllText(Path.Combine(root, "calibration", "qpro-independent-visual-axis-v99.json"), "{}");
-        Click("Refresh connection status");
+        Click("Refresh device status");
         Check(Field<ComboBox>("_eyeProfiles").Items.Count == 1, "Refresh did not reload the newly created fixture profile.");
         Click("Open setup");
-        Click("VRChat output");
+        Click("Set up selected tracking");
+        for (int step = 0; step < 3 && !Field<Button>("_checkVrchatSetupButton").Visible; step++)
+            Click("Continue");
         Wait(() => idle.Calls == 1, "Automatic discovery failed to start.");
         var setup = Field<Button>("_checkVrchatSetupButton");
         var live = Field<Button>("_checkVrchatLiveButton");
@@ -154,7 +157,7 @@ internal static class TrackingButtonFixtures
             "Guide click did not open the controller binding instructions.");
         Click("Hide hand and controller details");
         TestControllerCheck(form, root);
-        Click("Open Facial tracking");
+        Click("Facial tracking");
         Check(live.Visible && !Field<Button>("_checkHandsButton").Visible, "Open Facial tracking landed on the wrong page.");
         Field<ComboBox>("_trackingSourceLive").SelectedIndex = 1;
         Click("Controllers");

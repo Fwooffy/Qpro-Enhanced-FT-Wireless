@@ -7,11 +7,11 @@ internal sealed partial class HubForm
     private Action? _fitOptionalToolsWidth;
 
     private sealed record OptionalSetupTool(string Name, string Summary, Control Body,
-        Label? Status = null, Func<Task>? Opened = null);
+        Label? Status = null, Func<Task>? Opened = null, DarkButton? Shortcut = null);
 
     private sealed record OptionalSetupGroup(string Name, params OptionalSetupTool[] Tools);
 
-    private Control BuildOptionalToolsWorkspace(params OptionalSetupGroup[] groups)
+    private Control BuildOptionalToolsWorkspace(DarkButton settingsTab, Panel settingsPage, params OptionalSetupGroup[] groups)
     {
         var workspace = new BufferedTableLayoutPanel
         {
@@ -101,6 +101,20 @@ internal sealed partial class HubForm
                 tool.Body.AccessibleName = "Optional tool: " + tool.Name;
                 row.Controls.Add(tool.Body, 0, 2);
                 page.Controls.Add(row, 0, toolIndex);
+                if (tool.Shortcut is not null)
+                {
+                    // Navigate to the disclosure. Only its own action buttons can install or remove anything.
+                    tool.Shortcut.Click += (_, _) =>
+                    {
+                        settingsTab.PerformClick();
+                        SelectCategory(selected);
+                        if (!expanded[chosen]) show.PerformClick();
+                        show.Focus();
+                        var top = settingsPage.PointToClient(show.PointToScreen(Point.Empty)).Y;
+                        settingsPage.AutoScrollPosition = new Point(0, Math.Max(0,
+                            top - settingsPage.AutoScrollPosition.Y - settingsPage.Padding.Top));
+                    };
+                }
                 show.Click += async (_, _) =>
                 {
                     var opening = !expanded[chosen];

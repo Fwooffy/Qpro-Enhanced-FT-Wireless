@@ -75,7 +75,7 @@ internal static class LifecycleTests
             "legacy saved camera-cheek output cannot restart and is saved as disabled");
         var puffToggle = (CheckBox)typeof(HubForm).GetField("_individualCheekPuff", Private)!.GetValue(form)!;
         var suckToggle = (CheckBox)typeof(HubForm).GetField("_individualCheekSuck", Private)!.GetValue(form)!;
-        Check(puffToggle.Text == "Individual cheek puff (1/0)" && suckToggle.Text == "Individual cheek suck (1/0)",
+        Check(puffToggle.Text == "Individual cheek puff" && suckToggle.Text == "Individual cheek suck",
             "native cheek toggles clearly identify the retained individual behavior");
         var gaze = (CheckBox)typeof(HubForm).GetField("_gaze", Private)!.GetValue(form)!;
         var compatibility = (Label)typeof(HubForm).GetField("_compatibilitySummary", Private)!.GetValue(form)!;

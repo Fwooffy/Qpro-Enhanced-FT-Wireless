@@ -29,17 +29,18 @@ internal sealed partial class HubForm : Form
     internal const string ProductDisplayName = "Qpro Companion";
 #endif
     private readonly string _root;
+    private readonly bool _rememberLaunch;
     private readonly HubEnvironment _environment;
     private readonly HubScriptFactory _scripts;
     private readonly string _stopFile;
-    private readonly CheckBox _gaze = FeatureToggle("Independent eye gaze + convergence", false);
-    private readonly CheckBox _tongue = FeatureToggle("Experimental tongue tracking", false);
-    private readonly CheckBox _pupil = FeatureToggle("Experimental relative pupil dilation (eye cameras)", false);
+    private readonly CheckBox _gaze = FeatureToggle("Independent gaze and convergence", false);
+    private readonly CheckBox _tongue = FeatureToggle("Tongue tracking (experimental)", false);
+    private readonly CheckBox _pupil = FeatureToggle("Pupil dilation (relative camera estimate)", false);
     private readonly CheckBox _cameraPreview = FeatureToggle("Preview tracking cameras", false);
     private readonly CheckBox _trackingStopSound = FeatureToggle("Sound once if a tracking feature stops unexpectedly", false);
-    private readonly CheckBox _individualCheekPuff = FeatureToggle("Individual cheek puff (1/0)", true);
-    private readonly CheckBox _individualCheekSuck = FeatureToggle("Individual cheek suck (1/0)", true);
-    private readonly CheckBox _eyebrowBoost = FeatureToggle("Adjust eyebrow movement", false);
+    private readonly CheckBox _individualCheekPuff = FeatureToggle("Individual cheek puff", true);
+    private readonly CheckBox _individualCheekSuck = FeatureToggle("Individual cheek suck", true);
+    private readonly CheckBox _eyebrowBoost = FeatureToggle("Boost both brows", false);
     private readonly ComboBox _trackingSourceSetup = new HubDropDown() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly ComboBox _trackingSourceLive = new HubDropDown() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly Label _trackingSourceSetupNote = new() { AutoSize = true, ForeColor = Muted, Tag = "responsive-info" };
@@ -300,6 +301,7 @@ internal sealed partial class HubForm : Form
         _presentBindingGuide = presentBindingGuide ?? ((title, instructions) =>
             MessageBox.Show(this, instructions, title, MessageBoxButtons.OK, MessageBoxIcon.Information));
         _previewOnly = previewOnly;
+        _rememberLaunch = rememberLaunch;
         _root = root;
         _faceOutputConfigDirectory = faceOutputConfigDirectory;
         _competingFaceHost = competingFaceHost ?? BackupModuleHostRunning;
@@ -348,12 +350,6 @@ internal sealed partial class HubForm : Form
         ConfigureSteamVrStartup();
         InitializeControllerInputUi();
         InitializeStreamerUpdaterUi();
-        if (rememberLaunch && !previewOnly)
-            Shown += (_, _) =>
-            {
-                try { _environment.MarkOpened(); }
-                catch (Exception error) { AppendLog("Could not save first-launch state: " + error.Message); }
-            };
         if (!previewOnly || nativeIdleFactory is not null) Shown += (_, _) => BeginNativeIdle();
         InitializeIntegratedSetup();
         _start.Click += async (_, _) => await StartTrackingAsync();
@@ -413,7 +409,7 @@ internal sealed partial class HubForm : Form
                 UpdateDirectFaceAdjustments();
                 UpdateToggleStyle(_individualCheekPuff);
                 AppendLog(_individualCheekPuff.Checked
-                    ? "Individual cheek puff (1/0) selected for face tracking."
+                    ? "Individual cheek puff selected for face tracking."
                     : "Individual cheek puff adjustment off.");
             }
             catch (Exception error) { AppendLog("Could not save cheek puff choice: " + error.Message); }
@@ -429,7 +425,7 @@ internal sealed partial class HubForm : Form
                 UpdateDirectFaceAdjustments();
                 UpdateToggleStyle(_individualCheekSuck);
                 AppendLog(_individualCheekSuck.Checked
-                    ? "Individual cheek suck (1/0) selected for face tracking."
+                    ? "Individual cheek suck selected for face tracking."
                     : "Individual cheek suck adjustment off.");
             }
             catch (Exception error) { AppendLog("Could not save cheek suck choice: " + error.Message); }

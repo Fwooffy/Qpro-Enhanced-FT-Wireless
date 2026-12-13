@@ -62,12 +62,52 @@ internal static class PageLayoutTests
             .StartsWith(productHeading, StringComparison.Ordinal), "Copied diagnostics kept the old product name.");
         var navigation = controls.OfType<Button>().Where(button => Equals(button.Tag, "workflow-tab"))
             .OrderBy(button => ((TableLayoutPanel)button.Parent!).GetRow(button)).ToArray();
-        Check(navigation.Select(button => button.Text).SequenceEqual(new[] { "First-time setup", "Facial tracking", "Controllers", "Personalize", "Model manager", "Activity" }),
-            "Controllers navigation is not directly below Facial tracking.");
+        Check(navigation.Select(button => button.Text).SequenceEqual(new[] { "First-time setup", "Facial tracking", "Filters", "Controllers", "Personalize", "Model manager", "Activity", "Settings" }),
+            "The sidebar lost a workflow or changed its intended order.");
         Check(navigation.All(button => button.TabStop && button.AccessibleName == button.Text), "Workflow navigation is not accessible by keyboard/name.");
         var live = navigation.Single(button => button.Text == "Facial tracking");
         var controllers = navigation.Single(button => button.Text == "Controllers");
         var activity = navigation.Single(button => button.Text == "Activity");
+        // A programmatic navigation action can arrive while the previous sidebar
+        // item owns keyboard focus, including on restoration of a minimized form.
+        form.ActiveControl = navigation[0];
+        controllers.PerformClick(); Pump(form);
+        Check(form.ActiveControl == controllers, "Programmatic navigation left keyboard activation on the previous page.");
+        live.PerformClick(); Pump(form);
+        Check(form.ActiveControl == live, "The active sidebar item did not follow the return to Facial tracking.");
+        var settings = navigation.Single(button => button.Text == "Settings");
+        var controllerSetup = controls.OfType<Button>().Single(button => button.Text == "Controller setup");
+        var gazeSetup = controls.OfType<Button>().Single(button => button.Text == "Open gaze setup");
+        var eyeOptions = controls.OfType<Button>().Single(button => button.Text.Contains("eye settings and guidance", StringComparison.OrdinalIgnoreCase));
+        var install = Field<Button>(form, "_installHandsButton");
+        var prepare = Field<Button>(form, "_setupGazeButton");
+        var setupPage = PageOf(install);
+        var beforeShortcuts = form.CaptureLiveOptions();
+        foreach (var size in new[] { new Size(780, 580), new Size(1280, 900) })
+        {
+            form.Size = size;
+            settings.PerformClick(); Pump(form);
+            controls.OfType<Button>().Single(button => button.Text == "Recovery" && Equals(button.Tag, "optional-tools-category")).PerformClick();
+            Pump(form);
+            for (int repeat = 0; repeat < 2; repeat++)
+            {
+                controllers.PerformClick(); Pump(form);
+                controllerSetup.PerformClick(); Pump(form);
+                Check(setupPage.Visible && install.Visible && !prepare.Visible && form.ActiveControl is Button target &&
+                    target.Text.Contains("hands setup", StringComparison.OrdinalIgnoreCase) &&
+                    setupPage.ClientRectangle.IntersectsWith(setupPage.RectangleToClient(target.RectangleToScreen(target.ClientRectangle))),
+                    "Controller setup did not reveal its settings panel after changing category or reopening.");
+            }
+            live.PerformClick(); Pump(form);
+            if (!gazeSetup.Visible) { eyeOptions.PerformClick(); Pump(form); }
+            Check(gazeSetup.Visible, "Eye settings does not offer a path to gaze setup.");
+            gazeSetup.PerformClick(); Pump(form);
+            Check(setupPage.Visible && prepare.Visible && !install.Visible, "Gaze setup did not replace hands setup.");
+            live.PerformClick(); Pump(form);
+            eyeOptions.PerformClick(); Pump(form);
+        }
+        Check(beforeShortcuts == form.CaptureLiveOptions() && !Directory.EnumerateFileSystemEntries(root).Any(),
+            "A settings shortcut changed tracking options or wrote a file.");
         var tongue = Field<CheckBox>(form, "_tongue");
         var hands = Field<CheckBox>(form, "_hybridHands");
         var touchpad = Field<CheckBox>(form, "_controllerTouchpad");

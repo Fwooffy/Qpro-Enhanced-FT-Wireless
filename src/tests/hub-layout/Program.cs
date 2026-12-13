@@ -102,7 +102,7 @@ internal static class LayoutTests
         {
             var components = (IContainer)typeof(HubForm).GetField("_uiComponents", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(abandoned)!;
             var timers = components.Components.OfType<System.Windows.Forms.Timer>().ToArray();
-            if (timers.Length != 4) throw new Exception("The Hub did not own all periodic/layout timers.");
+            if (timers.Length != 5) throw new Exception("The Hub did not own all periodic/layout and output-observer timers.");
             var disposedTimers = 0;
             foreach (var timer in timers) { timer.Disposed += (_, _) => disposedTimers++; timer.Start(); }
             var closed = false;

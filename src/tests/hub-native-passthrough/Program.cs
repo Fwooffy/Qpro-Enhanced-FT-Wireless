@@ -11,6 +11,7 @@ internal static partial class NativePassthroughTests
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private const string Jaw = "/avatar/parameters/v2/JawOpen";
+    private const string Gaze = "/avatar/parameters/v2/EyeLeftX";
 
     [STAThread]
     private static void Main(string[] args)
@@ -33,10 +34,16 @@ internal static partial class NativePassthroughTests
         var root = Directory.CreateTempSubdirectory("qpro-hub-native-");
         try
         {
+            if (args.Contains("--eyes"))
+            {
+                TestEyeSmoothing(root.FullName);
+                return;
+            }
             if (!args.Contains("--routes"))
             {
                 TestLifetime(root.FullName);
                 TestPendingRetryAndClose(root.FullName);
+                TestEyeSmoothing(root.FullName);
             }
             TestOutputRouteOwnership(root.FullName);
             TestInvalidRouteAndHostConflict(root.FullName);
@@ -200,6 +207,88 @@ internal static partial class NativePassthroughTests
         Console.WriteLine("PASS native retry cadence, cancellation during discovery, suspend, source switch and close");
     }
 
+    private static void TestEyeSmoothing(string root)
+    {
+        string preference = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "QproFaceTracking", "config", "direct-eye-smoothing.txt");
+        byte[]? savedPreference = File.Exists(preference) ? File.ReadAllBytes(preference) : null;
+        using var fixture = new FeedFixture { IncludeGaze = true };
+        using var form = new HubForm(root, rememberLaunch: false, previewOnly: true,
+            nativeIdleFactory: fixture.Create,
+            directSessionFactory: (steam, _, report) => fixture.Create(steam, report).Session)
+        { ShowInTaskbar = false, Opacity = 0 };
+        Field<HubEnvironment>(form, "_environment").SetPreviewTrackingSource(false);
+        Field<ComboBox>(form, "_trackingSourceLive").SelectedIndex = 0;
+        var slider = Field<DarkSlider>(form, "_eyeSmoothing");
+        Check(slider.Minimum == 0 && slider.Maximum == 100 && slider.Value == 0,
+            "Direct eye smoothing did not preserve the 0% default and bounded slider.");
+        Check(Field<Label>(form, "_eyeSmoothingValue").Text.Contains("Off (0%)"), "The default slider label did not explain off.");
+        form.Show();
+        Wait(() => fixture.Feeds.Count == 1 && fixture.Feeds[0].Reads >= 2, "The smoothing fixture did not start native idle.");
+        fixture.MakeGameVisible();
+        Wait(() => fixture.ReceiveGaze(value => value == 0), "The native idle writer did not receive its starting gaze.");
+        var idle = fixture.Feeds[0];
+        idle.SetGaze(.4f);
+        Wait(() => fixture.ReceiveGaze(value => value == .4f), "Default 0% changed native idle gaze output.");
+        idle.SetGaze(0);
+        Wait(() => fixture.ReceiveGaze(value => value == 0), "The idle test did not return to its starting pose.");
+        slider.Value = 100;
+        Check(SessionStrength(idle.Session!) == 100, "The DarkSlider event did not update the active native idle session.");
+        int seedReads = idle.Reads;
+        Wait(() => idle.Reads >= seedReads + 2, "Idle smoothing did not sample its seed.");
+        idle.SetGaze(.6f);
+        Wait(() => fixture.ReceiveGaze(value => value > 0 && value < .59f), "Native gaze bypassed the slider while optional tracking was stopped.");
+        Check(Field<Label>(form, "_eyeSmoothingValue").Text.Contains("100%"), "Changing the slider did not update its visible value.");
+
+        Field<ComboBox>(form, "_trackingSourceLive").SelectedIndex = 1;
+        Wait(() => fixture.Feeds.Count == 2 && fixture.Feeds[1].Reads >= 2, "Switching the smoothing source did not open its replacement session.");
+        var switched = fixture.Feeds[1];
+        Check(idle.Disposed && switched.SteamLink && SessionStrength(switched.Session!) == 100,
+            "A new source did not retain the current eye-smoothing choice.");
+        Wait(() => fixture.ReceiveGaze(value => value == 0), "Source replacement retained the previous eye pose.");
+        switched.SetGaze(.6f);
+        Wait(() => fixture.ReceiveGaze(value => value > 0 && value < .59f), "The retained smoothing choice did not affect the replacement source's output.");
+
+        Set(form, "_starting", true);
+        Complete((Task)Call(form, "SuspendNativeIdleAsync")!, "Starting foreground smoothing did not release idle output.");
+        Call(form, "StartDirectTracking", new VrchatFaceSelection(false, false, false, false, false, false));
+        Set(form, "_starting", false);
+        Wait(() => fixture.Feeds.Count == 3 && fixture.Feeds[2].Reads >= 2, "The actual foreground startup did not create its session.");
+        var foreground = fixture.Feeds[2];
+        Check(SessionStrength(foreground.Session!) == 100, "Foreground startup did not apply the retained eye-smoothing choice.");
+        Wait(() => fixture.ReceiveGaze(value => value == 0), "Foreground startup reused the previous gaze pose.");
+        foreground.SetGaze(.6f);
+        Wait(() => fixture.ReceiveGaze(value => value > 0 && value < .59f), "Foreground Direct output bypassed the retained smoothing choice.");
+        slider.Value = 65;
+        Check(SessionStrength(foreground.Session!) == 65, "The DarkSlider did not update an active foreground session.");
+        slider.Value = 0;
+        Check(SessionStrength(foreground.Session!) == 0, "Turning off smoothing did not reach the foreground session.");
+        foreground.SetGaze(-.8f);
+        Wait(() => fixture.ReceiveGaze(value => value == -.8f), "Turning off smoothing did not restore exact direct gaze output.");
+
+        slider.Value = 65;
+        Complete((Task)Call(form, "TryStopTrackingAsync")!, "Stopping foreground smoothing did not finish.");
+        Wait(() => fixture.Feeds.Count == 4 && fixture.Feeds[3].Reads >= 2, "Stopping extras did not restore the native idle session.");
+        Check(SessionStrength(fixture.Feeds[3].Session!) == 65,
+            "Stopping optional tracking lost the selected eye-smoothing strength.");
+
+        Complete((Task)Call(form, "SelectFaceOutputRouteAsync", Qpro.Shared.FaceOutputRoute.Vrcft)!, "The fixture could not select backup output.");
+        Check(!slider.Enabled && slider.Value == 65, "The eye-smoothing slider was not disabled with its value retained for the backup route.");
+        Complete((Task)Call(form, "SelectFaceOutputRouteAsync", Qpro.Shared.FaceOutputRoute.Direct)!, "The fixture could not restore Direct output.");
+        Wait(() => fixture.Feeds.Count == 5 && fixture.Feeds[4].Reads >= 2, "Restoring Direct output did not resume native idle.");
+        Check(slider.Enabled && SessionStrength(fixture.Feeds[4].Session!) == 65,
+            "Returning from backup output did not restore the active Direct smoothing choice.");
+        form.Close();
+        Wait(() => fixture.Feeds[4].Disposed, "Closing the smoothing fixture left its idle session active.");
+        byte[]? afterPreview = File.Exists(preference) ? File.ReadAllBytes(preference) : null;
+        Check(savedPreference is null ? afterPreview is null : afterPreview is not null && savedPreference.AsSpan().SequenceEqual(afterPreview),
+            "Preview eye-smoothing changes wrote installed user preferences.");
+        Console.WriteLine("PASS eye slider default/off, idle and foreground output, live changes, source/Stop/route retention and preview no-write");
+    }
+
+    private static int SessionStrength(VrchatFaceSession session) =>
+        (int)typeof(VrchatFaceSession).GetField("_eyeSmoothing", Private)!.GetValue(session)!;
+
     private static void TestRetryTransition(string root, bool switchProvider)
     {
         using var fixture = new FeedFixture { FailFirstStart = true };
@@ -234,6 +323,7 @@ internal static partial class NativePassthroughTests
         internal List<FakeNativeSource> Feeds { get; } = [];
         internal int Attempts { get; private set; }
         internal bool FailFirstStart { get; init; }
+        internal bool IncludeGaze { get; init; }
 
         internal FeedFixture()
         {
@@ -246,6 +336,7 @@ internal static partial class NativePassthroughTests
             Attempts++;
             if (FailFirstStart && Attempts == 1) throw new SocketException((int)SocketError.AddressAlreadyInUse);
             var source = new FakeNativeSource(_sourcePort, steamLink);
+            if (IncludeGaze) source.SetGaze(0);
             var session = new VrchatFaceSession(source.Read, source, report,
                 ct => _target.Task.WaitAsync(ct), source.Refresh,
                 TimeSpan.FromMilliseconds(100));
@@ -254,8 +345,26 @@ internal static partial class NativePassthroughTests
             return new(session, source.LabelStates.Add);
         }
 
-        internal void MakeGameVisible() =>
-            _target.TrySetResult(new((IPEndPoint)Game.Client.LocalEndPoint!, new Dictionary<string, string> { [Jaw] = "f" }));
+        internal void MakeGameVisible()
+        {
+            var inputs = new Dictionary<string, string> { [Jaw] = "f" };
+            if (IncludeGaze) inputs[Gaze] = "f";
+            _target.TrySetResult(new((IPEndPoint)Game.Client.LocalEndPoint!, inputs));
+        }
+
+        internal bool ReceiveGaze(Func<float, bool> accept)
+        {
+            bool found = false;
+            IPEndPoint? sender = null;
+            while (Game.Available > 0)
+            {
+                var bytes = Game.Receive(ref sender);
+                int end = Array.IndexOf(bytes, (byte)0);
+                if (end > 0 && Encoding.ASCII.GetString(bytes, 0, end) == Gaze &&
+                    accept(BinaryPrimitives.ReadSingleBigEndian(bytes.AsSpan(^4)))) found = true;
+            }
+            return found;
+        }
 
         internal bool ReceiveJaw(float value)
         {
@@ -293,7 +402,7 @@ internal static partial class NativePassthroughTests
     private sealed class FakeNativeSource : IDisposable
     {
         private readonly UdpClient _input = new(AddressFamily.InterNetwork);
-        private readonly IReadOnlyDictionary<string, float> _frame;
+        private IReadOnlyDictionary<string, float> _frame;
         private TaskCompletionSource? _pendingRefresh;
         private int _reads, _refreshPending, _refreshCancelled, _disposed;
         internal bool SteamLink { get; }
@@ -319,8 +428,11 @@ internal static partial class NativePassthroughTests
         internal IReadOnlyDictionary<string, float> Read()
         {
             Interlocked.Increment(ref _reads);
-            return _frame;
+            return Volatile.Read(ref _frame);
         }
+
+        internal void SetGaze(float value) => Volatile.Write(ref _frame,
+            new Dictionary<string, float> { ["JawOpen"] = SteamLink ? .75f : .35f, ["EyeLeftX"] = value, ["EyeLeftY"] = 0 });
 
         internal void HoldRefresh() =>
             Volatile.Write(ref _pendingRefresh, new(TaskCreationOptions.RunContinuationsAsynchronously));

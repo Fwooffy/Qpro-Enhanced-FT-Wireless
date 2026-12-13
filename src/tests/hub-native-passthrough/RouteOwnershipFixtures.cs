@@ -18,7 +18,9 @@ internal static partial class NativePassthroughTests
         if (!choice.Visible)
         {
             Descendants(form).OfType<Button>().Single(button => button.AccessibleName == "First-time setup").PerformClick();
-            Descendants(form).OfType<Button>().Single(button => button.AccessibleName == "Setup section: VRChat output").PerformClick();
+            form.SelectSetupScreenForPreview("vrchat");
+            if (!choice.Visible)
+                Descendants(form).OfType<Button>().Single(button => button.Text == "Show other output options").PerformClick();
         }
         Wait(() => choice.Visible && choice.Enabled, "The VRChat output switch was unavailable in setup.");
         return choice;
