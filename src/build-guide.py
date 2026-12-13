@@ -7,12 +7,15 @@ moving a checklist away from its instructions.
 from __future__ import annotations
 
 import argparse
+import hashlib
+from io import BytesIO
 import html
 import json
 import re
 from pathlib import Path
 
 from reportlab.lib import colors
+from reportlab.lib.utils import ImageReader
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
@@ -28,11 +31,11 @@ FRAME_TOP, FRAME_BOTTOM = PAGE_H - 88, 66
 HEIGHT = FRAME_TOP - FRAME_BOTTOM
 
 # HubForm palette. The footer has its own area below the content frame.
-BACKGROUND = colors.HexColor("#213942")
-PANEL = colors.HexColor("#192F37")
-INSET = colors.HexColor("#11232A")
-RAISED = colors.HexColor("#2C4B55")
-BORDER = colors.HexColor("#527C84")
+BACKGROUND = colors.HexColor("#161D21")
+PANEL = colors.HexColor("#1F292E")
+INSET = colors.HexColor("#172126")
+RAISED = colors.HexColor("#2B383E")
+BORDER = colors.HexColor("#53676E")
 ACCENT = colors.HexColor("#72D0C6")
 MUTED = colors.HexColor("#C9DCDE")
 GOOD = colors.HexColor("#91E4B8")
@@ -126,6 +129,41 @@ def grid(rows: list[list[str]]):
     return [table, Spacer(1, 13)]
 
 
+class PoseStrip(Flowable):
+    """Use the same indexed examples as Personalize and the capture window."""
+
+    def __init__(self):
+        super().__init__()
+        self.width = WIDTH
+        self.height = 109
+        directory = ROOT / "calibration-poses"
+        index = json.loads((directory / "index.json").read_text(encoding="utf-8"))
+        keys = {index["poseMetadata"][key]["name"]: key for key in index["catalogs"]["full"]}
+        self.examples = []
+        for name, label in [
+            ("Neutral, lips closed", "Tongue hidden"),
+            ("Tongue tip visible (25%)", "Tip visible"),
+            ("Tongue upper-left", "Up and to your left"),
+            ("Curl tongue upward", "Curl up, side view"),
+        ]:
+            filename = index["poses"][keys[name]]
+            if not re.fullmatch(r"[a-f0-9]{24}\.jpg", filename):
+                raise ValueError(f"Unexpected pose image name for {name}")
+            image = (directory / filename).read_bytes()
+            if hashlib.sha256(image).hexdigest() != index["imageSha256"][filename]:
+                raise ValueError(f"Stale calibration example for {name}")
+            self.examples.append((ImageReader(BytesIO(image)), label))
+
+    def draw(self):
+        width = (self.width - 3 * 8) / 4
+        self.canv.setFont("Helvetica", 9)
+        self.canv.setFillColor(MUTED)
+        for i, (picture, label) in enumerate(self.examples):
+            left = i * (width + 8)
+            self.canv.drawImage(picture, left, 25, width, 78, preserveAspectRatio=True)
+            self.canv.drawCentredString(left + width / 2, 12, label)
+
+
 class CoverMark(Flowable):
     """Draw an eye/camera motif as vectors, with no external image assets."""
     def __init__(self):
@@ -153,8 +191,8 @@ class CoverMark(Flowable):
 class GuideDoc(BaseDocTemplate):
     def __init__(self, version: str, titles: list[str], output: Path = OUTPUT):
         super().__init__(str(output), pagesize=A4, leftMargin=MARGIN, rightMargin=MARGIN,
-                         topMargin=88, bottomMargin=66, title=f"Qpro Companion {version} - Setup and feature guide",
-                         author="Fwooffy", subject="Quest Pro native tracking, camera features and recovery", pageCompression=1)
+                         topMargin=88, bottomMargin=66, title=f"Qpro Companion {version} - Quick-start guide",
+                         author="Fwooffy", subject="Quest Pro native tracking, camera features and recovery", pageCompression=1, invariant=1)
         self.version, self.titles, self.records = version, titles, []
         self.addPageTemplates(PageTemplate("guide", frames=[Frame(MARGIN, FRAME_BOTTOM, WIDTH, HEIGHT,
             leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)], onPage=self.paint_page))
@@ -169,7 +207,7 @@ class GuideDoc(BaseDocTemplate):
         c.rect(MARGIN, PAGE_H - 56, 34, 3, fill=1, stroke=0)
         c.setFont("Helvetica-Bold", 9)
         c.setFillColor(WHITE)
-        c.drawString(MARGIN, PAGE_H - 33, "QPRO COMPANION  /  SETUP & FEATURE GUIDE")
+        c.drawString(MARGIN, PAGE_H - 33, "QPRO COMPANION  /  QUICK-START GUIDE")
         c.setFont("Helvetica", 9)
         c.setFillColor(MUTED)
         c.drawRightString(PAGE_W - MARGIN, PAGE_H - 25, self.version)
@@ -225,7 +263,9 @@ def page_content(section: dict, number: int):
         if not line:
             i += 1
             continue
-        if line.startswith("### "):
+        if line == "<!-- pose examples -->":
+            story.append(PoseStrip())
+        elif line.startswith("### "):
             story.append(paragraph(line[4:], H3))
         elif line.startswith("> [!"):
             match = re.fullmatch(r"> \[!(TIP|NOTE|WARNING|CAUTION)\] (.+)", line)
@@ -265,7 +305,7 @@ def cover(version: str):
     cover_title = ParagraphStyle("cover title", parent=TITLE, fontSize=32, leading=38)
     return [paragraph("QUEST PRO  /  VRCHAT", KICKER), Spacer(1, 10),
             paragraph("Qpro Companion", cover_title), paragraph("Set up once.\nChoose what you track.", TITLE),
-            paragraph(f"{version} guide\nVirtual Desktop or Steam Link", DECK),
+            paragraph(f"{version} quick-start guide\nVirtual Desktop or Steam Link", DECK),
             CoverMark(), Spacer(1, 24), paragraph("Start here", H3),
             paragraph("Get ordinary face tracking moving first. Then add tongue tracking, cheek controls, "
                       "pupil dilation or other optional features at your own pace."),
@@ -273,8 +313,8 @@ def cover(version: str):
                   "Enable eye and face sharing in your streaming app. Camera and headset tools require root."),
             paragraph("Choose Direct VRChat to forward native face and eyes automatically while Companion is open. "
                       "An optional VRCFaceTracking backup is available. For camera features, use the Headset "
-                      "and PC runtime sections in First-time setup. Underlined links, the Contents "
-                      "link and PDF bookmarks help you move between topics.", SMALL)]
+                      "and PC runtime sections in First-time setup. Use the Contents link or PDF bookmarks "
+                      "to move between topics. Detailed setup and recovery steps remain in the linked text guides.", SMALL)]
 
 
 def main():

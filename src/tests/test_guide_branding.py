@@ -43,48 +43,50 @@ def main():
     texts = [page.extract_text() or "" for page in reader.pages]
     flat = " ".join("\n".join(texts).split())
     check(f"Reviewed {expected_pages}-page source structure", len(reader.pages) == expected_pages)
-    check("Public title metadata", reader.metadata.title == f"Qpro Companion {version} - Setup and feature guide")
+    check("Public title metadata", reader.metadata.title == f"Qpro Companion {version} - Quick-start guide")
     check("Author credit", reader.metadata.author == "Fwooffy")
     check("Branded cover bookmark", reader.outline[0].title == "Qpro Companion")
     check("One bookmark per guide page", len(reader.outline) == len(reader.pages))
     check("No PDF JavaScript", "/JavaScript" not in str(reader.trailer["/Root"].get("/Names", {})))
 
-    required = [f"QproCompanion.{version}.zip", f"QproFaceTracking.{version}.zip", "QproFaceTracking.exe",
-                "update compatibility", ".qptonguemodel", "Action Menu > OSC > Enabled",
-                "OSCQuery", "Use All Tracking Keys", "/tracking/face/v1", "102-byte",
-                "Check VRChat connection", "Optional VRCFaceTracking backup",
-                "Developer tongue model", "Mustachio", "two bundled choices", "Local model numbers can change",
-                "Weighted camera + native", "same wearer's headset", "small tongue tip",
-                "broader wearer and facial-hair testing remain pending", "Individual cheek puff (1/0)",
-                "Individual cheek suck (1/0)", "original puff or suck values", "Native forwarding after Stop", "Native face and eyes stream automatically", "Close Companion to stop forwarding", "local HTTP fallback", "A crash cannot guarantee",
-                "16 tongue cards", "22 tongue cards", "58 tongue cards", "Facial tracking", "Controllers",
-                "Activity > Tracking health", "Automatically switch between controllers and hands",
-                "Skip Check gaze setup and Prepare gaze", "Thumb-rest mode", "Apply mode to",
-                "Directly below the two feature switches", "keep both controllers awake", "No premade game assignments",
-                "Dashboard scrolling", "preserving ordinary controls", "Qpro Companion thumb-rest scrolling",
-                "Personal dashboard choices stay selected", "other modes and Stop send neutral scroll",
-                "provided by Magisk", "stays off and disabled", "those buttons are disabled too",
-                "Check USB connection", "Check headset compatibility", "A failed check is not proof",
-                "Pupil, eyebrow and tongue controls work separately", "VRChat menu scrolling",
-                "Automatic selection requires an existing binding selection",
-                "Preparation is not proof of live scrolling",
-                "The bottom Start tracking / Stop tracking bar controls optional features",
-                "Steam Link capture shares Companion's existing feed",
-                "First-time setup > VRChat output", "First-time setup > Headset", "First-time setup > PC runtime",
-                "Choose tracking features", "Output route switch defaults to Direct to VRChat",
-                "select VRCFaceTracking backup on the same switch", "close VRCFaceTracking and select Direct to VRChat",
-                "Install Qpro backup module", "Check backup connection", "Both output routes need VRChat OSC",
-                "Installation backs up recognized source modules",
-                "Show optional tools and recovery", "Show wireless setup options", "Show pairing options",
-                "View setup activity", "ModuleProcess", "Activity > Restore stock VRCFT", "Show tongue settings",
-                "Optional features", "Checks & Updates", "Recovery > Show gaze recovery tools",
-                "Recovery > Show PC runtime repair and recovery", "detects an installed Qpro module or saved source-module backups",
-                "read-only preflight result", "PE code/layout family", "fixed-offset hooks",
-                "Mono hand-result fields, types, sizes and layout", "not support for all versions"]
+    # The print guide is a quick start. Specialist instructions remain in the
+    # linked text guides instead of requiring their implementation detail here.
+    required = [f"QproCompanion.{version}.zip", "QproFaceTracking.exe",
+                ".qptonguemodel", "Action Menu > OSC > Enabled", "9015",
+                "First-time setup > Connect to VRChat", "Direct to VRChat",
+                "Check VRChat connection", "Native face and eyes stream automatically",
+                "native forwarding continues", "Close Companion to stop direct output",
+                "First-time setup > Connect your Quest Pro", "Check USB connection",
+                "Always allow from this computer", "Shell / ADB Shell",
+                "First-time setup > Prepare extra tracking", "Install runtime",
+                "Preview tracking cameras", "defaults off", "Activity > Tracking health",
+                "Individual cheek puff", "Individual cheek suck", "Cheek adjustment details",
+                "Tongue tracking (experimental)", "Boost both brows", "Left and right brow filters",
+                "Custom expression filters", "Apply filter", "Controller setup",
+                "Pose guide", "Tip visible", "Up and to your left", "Curl up, side view",
+                "provided by Magisk", "stays off and disabled",
+                "Skip Check gaze setup and Prepare gaze", "does not disable Magisk modules",
+                "Eye smoothing", "0%", "GPU type for setup", "Settings >", "Continue",
+                "No manually supplied engine file", "firmware support varies",
+                "some CPU work remaining", "Automatically switch between controllers and hands",
+                "Simultaneous Hands & Controllers", "Avatars Use Finger Tracking",
+                "close SteamVR", "Check hand/controller compatibility",
+                "startup still validates", "both hands", "confirmed cleanup",
+                "Thumb-rest mode", "Apply mode to", "Swipe sensitivity",
+                "Developer tongue model", "Mustachio", "highly experimental",
+                "Quick refinement", "Full dataset", "your own sides",
+                "same folder", "preserving personal models, recordings, options and connections",
+                "V3.0.3 to V3.1.0", "Updates > Components", "Include prereleases (test builds)",
+                "Optional VRCFaceTracking backup", "ModuleProcess", "Install Qpro backup module",
+                "Check backup connection", "Launch with SteamVR", "SHARED_MEMORY_FAILED",
+                "questpro-live-relay.txt", "Activity > Restore stock VRCFT",
+                "Recover Qpro gaze", "Reset legacy gaze", "Copy diagnostics", "keep captures private"]
     for phrase in required:
         check("Required instruction: " + phrase, phrase in flat)
 
-    for phrase in ["QPRO HUB", "Live tracking", "Camera cheek puff", "Calibrate cheek puff",
+    for phrase in ["Capture and train", "Your session >", "Show connection and camera settings",
+                   "Show hands setup and uninstall", "Experimental Touch Pro thumb-rest input",
+                   "QPRO HUB", "Live tracking", "Camera cheek puff", "Calibrate cheek puff",
                    "Developer lower-face model", "v13", "37 cards", "79 cards", "21 cheek",
                    "qpro_touch_pro", "TOUCHPAD_WAITING", "Under Show hand and controller details, choose",
                    "Reconnect USB", "Show module uninstall", "Show camera settings",
@@ -100,21 +102,34 @@ def main():
         check("No obsolete setup button: " + label, f"**{label}**" not in markdown)
 
     links = 0
+    internal_targets, external_urls = [], set()
     page_refs = [page.indirect_reference for page in reader.pages]
     for index, page in enumerate(reader.pages, 1):
         text = texts[index - 1]
-        check(f"Page {index}: public header", "QPRO COMPANION / SETUP & FEATURE GUIDE" in " ".join(text.split()))
-        check(f"Page {index}: watermark and page count", "Made by Fwooffy" in text and f"{index:02d} / {expected_pages}" in text)
+        check(f"Page {index}: public header", "QPRO COMPANION / QUICK-START GUIDE" in " ".join(text.split()))
+        check(f"Page {index}: watermark and page count", "Made by Fwooffy" in text and f"{index:02d} / {expected_pages:02d}" in text)
         for pointer in page.get("/Annots", []):
             item = pointer.get_object()
             if item.get("/Subtype") != "/Link":
                 continue
             links += 1
+            action = item.get("/A", {})
+            if action.get("/S") == "/URI":
+                external_urls.add(str(action.get("/URI")))
             destination = item.get("/Dest")
             if destination is not None:
+                if isinstance(destination, list) and destination:
+                    internal_targets.append(destination[0])
                 check(f"Page {index}: valid internal link {links}",
                       isinstance(destination, list) and bool(destination) and destination[0] in page_refs)
-    check("Navigable links retained", links > 30)
+    models_page = next(page for page in reader.pages if "Improve tongue tracking" in page.extract_text())
+    check("The pose strip contains all four examples", len(models_page.images) == 4)
+    check("Quick start stays within eight pages", len(reader.pages) <= 8)
+    check("Every content page has an internal navigation link",
+          all(target in internal_targets for target in page_refs[1:]))
+    for suffix in ("blob/main/src/RELEASE_INSTRUCTIONS.md", "blob/main/src/CONTROLLER_INPUT.md", "issues", "releases"):
+        check("Detailed reference link: " + suffix,
+              any(url.endswith("/" + suffix) for url in external_urls))
 
     with pdfplumber.open(args.pdf) as document:
         for index, page in enumerate(document.pages, 1):
