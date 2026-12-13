@@ -333,6 +333,14 @@ internal sealed partial class HubForm : Form
         SetStatus(_directVrchatStatus, StatusKind.Neutral, "VRChat connection not checked");
         ConfigureSetupGpuChoice();
         ConfigureEyeSmoothing();
+        _setupProgressTimer = new System.Windows.Forms.Timer(_uiComponents) { Interval = 45 };
+        _setupProgressTimer.Tick += (_, _) =>
+        {
+            if (WindowState != FormWindowState.Minimized && _setupProgress.Visible && _setupProgress.IsIndeterminate)
+                _setupProgress.AdvanceAnimation();
+        };
+        VisibleChanged += (_, _) => UpdateSetupProgressAnimation();
+        Resize += (_, _) => UpdateSetupProgressAnimation();
         using (new HubLayoutConstructionScope()) Controls.Add(BuildLayout());
         InitializeTrackingHealthUi();
         InitializeTrackingSourceUi();
@@ -498,12 +506,6 @@ internal sealed partial class HubForm : Form
             }
         };
         if (!previewOnly) pulseTimer.Start();
-        _setupProgressTimer = new System.Windows.Forms.Timer(_uiComponents) { Interval = 45 };
-        _setupProgressTimer.Tick += (_, _) =>
-        {
-            if (WindowState != FormWindowState.Minimized && _setupProgress.Visible && _setupProgress.IsIndeterminate)
-                _setupProgress.AdvanceAnimation();
-        };
         FormClosed += (_, _) =>
         {
             EndFaceOutput();
@@ -522,6 +524,13 @@ internal sealed partial class HubForm : Form
         WireUpdates();
         AppendLog(BackupSelected ? "Companion ready. VRCFaceTracking is the selected face output. Use First-time setup to check the backup module."
             : "Companion ready. Native face and eyes connect automatically when the streaming app shares tracking data and VRChat OSC is enabled. Use Start tracking for optional features.");
+    }
+
+    private void UpdateSetupProgressAnimation()
+    {
+        if (IsDisposed || Disposing) return;
+        _setupProgressTimer.Enabled = !_previewOnly && _setupActionRunning && _setupProgress.IsIndeterminate &&
+            _setupProgress.Visible && WindowState != FormWindowState.Minimized;
     }
 
     private void InitializeTrackingSourceUi()

@@ -443,7 +443,7 @@ internal sealed partial class HubForm
         _setupActionRunning = true;
         _setupProgressContainer.Visible = true;
         _setupProgress.IsIndeterminate = true;
-        if (!_previewOnly) _setupProgressTimer.Start();
+        UpdateSetupProgressAnimation();
         _setupProgress.Value = 0;
         _setupProgressStatus.Text = label.Equals("PC runtime setup", StringComparison.OrdinalIgnoreCase)
             ? "Installing and verifying the private PC runtime… This can take several minutes."

@@ -66,6 +66,7 @@ internal sealed partial class HubForm
             return (tab, page);
         }
         var (setupTab, setupPage) = AddPage("First-time setup", HubIcon.Setup, "Choose how to send face and eye tracking to VRChat.");
+        setupPage.VisibleChanged += (_, _) => UpdateSetupProgressAnimation();
         var (liveTab, livePage) = AddPage("Facial tracking", HubIcon.Headset, "Check native output and choose optional tracking features.");
         var (_, controllersPage) = AddPage("Controllers", HubIcon.Controller, "Choose optional hand and controller inputs for Virtual Desktop.");
         var (_, personalizationPage) = AddPage("Personalize", HubIcon.Sliders, "Record tongue poses and train a model for your own face.");
