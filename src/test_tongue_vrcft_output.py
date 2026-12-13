@@ -166,7 +166,7 @@ class TongueVrcftOutputTests(unittest.TestCase):
         class Preview:
             target_names = list(TONGUE_TARGET_NAMES)
 
-            def predict(self, strip, _sample, _names):
+            def predict(self, strip, _sample, _names, *, sampled_at=None):
                 value = float(strip[0, 0])
                 if value == 0.0:
                     started.set()
@@ -213,7 +213,7 @@ class TongueVrcftOutputTests(unittest.TestCase):
         class Preview:
             target_names = list(TONGUE_TARGET_NAMES)
 
-            def predict(self, _strip, _sample, _names):
+            def predict(self, _strip, _sample, _names, *, sampled_at=None):
                 started.set()
                 release.wait(timeout=2)
                 return TonguePrediction(np.zeros(len(TONGUE_TARGET_NAMES)), 0, 0, False, 1)

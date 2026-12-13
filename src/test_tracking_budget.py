@@ -9,17 +9,18 @@ import numpy as np
 from tracking_budget import InferenceCadence, resolve_tracking_budget
 from pupil_inference import PupilInferenceWorker
 from test_pupil_inference import Broadcaster, Tracker, wait_until
-from tongue_model_preview import TongueInferenceWorker, TonguePrediction
+from tongue_model_preview import TongueBroadcaster, TongueInferenceWorker, TonguePrediction
 
 
 class TrackingBudgetTests(unittest.TestCase):
     def test_all_presets_keep_tongue_and_default_camera_cadence(self):
         self.assertEqual(resolve_tracking_budget().tongue_fps, 0)
         self.assertEqual(resolve_tracking_budget().pupil_fps, 0)
-        for profile, expected in (("responsive", 0), ("balanced", 12), ("low-cpu", 8)):
+        for profile, expected, threads in (("responsive", 0, None), ("balanced", 12, 4), ("low-cpu", 8, 2)):
             budget = resolve_tracking_budget(profile)
             self.assertEqual(budget.tongue_fps, 0)
             self.assertEqual(budget.pupil_fps, expected)
+            self.assertEqual(budget.tongue_cpu_threads, threads)
         self.assertEqual(resolve_tracking_budget("balanced", pupil_fps=0).pupil_fps, 0)
         self.assertEqual(resolve_tracking_budget(tongue_fps=20).tongue_fps, 20)
 
@@ -41,6 +42,24 @@ class TrackingBudgetTests(unittest.TestCase):
         unlimited = InferenceCadence()
         unlimited.started(10)
         self.assertEqual(unlimited.delay(10), 0)
+
+    def test_replacing_pending_frames_does_not_wake_workers_ahead_of_schedule(self):
+        with mock.patch("threading.Thread.start"):
+            pupil = PupilInferenceWorker(Tracker(), Broadcaster(), maximum_fps=8)
+            tongue = TongueInferenceWorker(mock.Mock(), mock.Mock(), render_preview=False, maximum_fps=8)
+        try:
+            with (mock.patch.object(pupil._condition, "notify") as pupil_wake,
+                  mock.patch.object(tongue._condition, "notify") as tongue_wake):
+                for value in range(12):
+                    frame = np.full((1, 1), value, np.uint8)
+                    pupil.submit(frame, [0, 1])
+                    tongue.submit(frame, None, [])
+            for worker, wake in ((pupil, pupil_wake), (tongue, tongue_wake)):
+                wake.assert_called_once_with()
+                self.assertIs(worker._pending[0], frame)
+        finally:
+            pupil.close()
+            tongue.close()
 
     def test_pupil_cap_sleeps_and_uses_latest_frame_with_original_timestamp(self):
         tracker, broadcaster = Tracker(), Broadcaster()
@@ -96,7 +115,7 @@ class TrackingBudgetTests(unittest.TestCase):
         class Preview:
             target_names = ["extension"]
 
-            def predict(self, strip, _sample, _names):
+            def predict(self, strip, _sample, _names, *, sampled_at=None):
                 value = float(strip[0, 0])
                 inputs.append(value)
                 return TonguePrediction(np.asarray([value]), 0, 1, True, 1)
@@ -118,11 +137,42 @@ class TrackingBudgetTests(unittest.TestCase):
         finally:
             worker.close()
 
+    def test_frame_expired_before_submission_skips_tongue_inference_and_releases_output(self):
+        preview = mock.Mock(target_names=["extension"])
+        preview.predict.return_value = TonguePrediction(np.asarray([.7]), 0, 1, True, 1)
+        with mock.patch("tongue_model_preview.socket.socket"):
+            broadcaster = TongueBroadcaster(enabled=True)
+        broadcaster._send = mock.Mock()
+        worker = TongueInferenceWorker(preview, broadcaster, maximum_fps=5)
+        frame = np.ones((1, 1))
+        try:
+            arrival = time.perf_counter() - .7
+            worker.submit(frame, None, [], received_at=arrival)
+            wait_until(lambda: worker.latest()[0] is not None)
+            result, image = worker.latest()
+            self.assertEqual(result.sampled_at, arrival)
+            self.assertGreaterEqual(result.pipeline_ms, 700)
+            self.assertEqual((result.completed_frames, result.dropped_frames), (0, 1))
+            self.assertIsNone(image)
+            preview.predict.assert_not_called()
+            preview.render.assert_not_called()
+            preview.reset_temporal_state.assert_called_once_with()
+            self.assertFalse(broadcaster._send.call_args.kwargs["enabled"])
+
+            worker.submit(frame, None, [])
+            wait_until(lambda: worker.latest()[0].completed_frames == 1)
+            self.assertEqual(worker.latest()[0].values[0], .7)
+            self.assertEqual(worker.latest()[0].dropped_frames, 1)
+            self.assertTrue(broadcaster._send.call_args.kwargs["enabled"])
+        finally:
+            worker.close()
+            broadcaster.close()
+
     def test_stop_interrupts_tongue_budget_wait(self):
         class Preview:
             target_names = ["extension"]
 
-            def predict(self, *_):
+            def predict(self, *_, sampled_at=None):
                 return TonguePrediction(np.asarray([.4]), 0, 1, True, 1)
 
         broadcaster = mock.Mock(enabled=True)

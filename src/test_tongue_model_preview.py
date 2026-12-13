@@ -41,7 +41,7 @@ class TongueModelPreviewInputTests(unittest.TestCase):
             result["inputPreprocessing"] = mode
         return result
 
-    def load_preview(self, gate, direction=None):
+    def load_preview(self, gate, direction=None, *, cpu_thread_limit=None):
         checkpoints = [gate] if direction is None else [gate, direction]
         models = [_RecordingModel() for _ in checkpoints]
         with (
@@ -52,8 +52,33 @@ class TongueModelPreviewInputTests(unittest.TestCase):
             preview = LiveTongueModelPreview(
                 "gate.pt", device_name="cpu",
                 direction_checkpoint_path="direction.pt" if direction is not None else None,
+                cpu_thread_limit=cpu_thread_limit,
             )
         return preview, models
+
+    def test_cpu_thread_budget_respects_explicit_and_smaller_pools(self):
+        for limit, current, environment, expected in (
+            (None, 16, {}, None), (4, 16, {}, 4), (2, 16, {}, 2),
+            (4, 2, {}, None), (2, 8, {"OMP_NUM_THREADS": "8"}, None),
+            (2, 6, {"MKL_NUM_THREADS": "6"}, None),
+        ):
+            with (self.subTest(limit=limit, current=current, environment=environment),
+                  mock.patch.dict("os.environ", {"MKL_NUM_THREADS": "", "OMP_NUM_THREADS": "", **environment}),
+                  mock.patch.object(torch, "get_num_threads", return_value=current),
+                  mock.patch.object(torch, "set_num_threads") as configure):
+                self.load_preview(self.checkpoint(), cpu_thread_limit=limit)
+                self.assertEqual(configure.call_args_list, [] if expected is None else [mock.call(expected)])
+
+    def test_gpu_selection_does_not_touch_the_cpu_thread_pool(self):
+        with (mock.patch("tongue_model_preview.validated_torch_device_name", return_value="cuda:0"),
+              mock.patch("tongue_model_preview.torch.load", return_value=self.checkpoint()),
+              mock.patch("tongue_model_preview.create_model", return_value=_RecordingModel()),
+              mock.patch("tongue_model_preview._prepare_inference_model"),
+              mock.patch.object(torch, "get_num_threads") as read_threads,
+              mock.patch.object(torch, "set_num_threads") as set_threads):
+            LiveTongueModelPreview("gate.pt", cpu_thread_limit=2)
+            read_threads.assert_not_called()
+            set_threads.assert_not_called()
 
     def expected_inputs(self, size, mode):
         resized = np.stack([

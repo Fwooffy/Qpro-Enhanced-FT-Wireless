@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 import socket
 import struct
@@ -33,10 +34,15 @@ from tracking_budget import InferenceCadence
 TONGUE_PACKET = struct.Struct("<4sBBH12f")
 TONGUE_MAGIC = b"QPTO"
 TONGUE_VERSION = 1
+TONGUE_MOUTH_EVIDENCE = 2
+# Indices in the existing QPTO packet, positive then negative signed channel.
+TONGUE_DIRECTION_PAIRS = ((1, 2), (4, 3), (11, 10))
 # Match TongueTimeoutMs in the VRCFT bridge. A late frame must not reacquire
 # the tongue override after the bridge has already restored native tracking.
 TONGUE_MAX_PIPELINE_MS = 300.0
 TONGUE_MAX_NATIVE_AGE_MS = 300.0
+TONGUE_RETRACTION_CONFIRM_SECONDS = 0.070
+_NORMALIZED_PIXEL = np.arange(256, dtype=np.float32) / np.float32(255)
 
 
 def _native_tongue_reference(
@@ -222,12 +228,13 @@ def vrcft_tongue_values(
     return np.clip(channels, 0.0, 1.0).astype(np.float32)
 
 
-def encode_tongue_packet(values: np.ndarray, enabled: bool) -> bytes:
+def encode_tongue_packet(values: np.ndarray, enabled: bool, *, mouth_evidence: bool = False) -> bytes:
     values = np.asarray(values, dtype=np.float32)
     if values.shape != (12,):
         raise ValueError("A VRCFT tongue packet needs exactly twelve values")
     return TONGUE_PACKET.pack(
-        TONGUE_MAGIC, TONGUE_VERSION, int(enabled), 0,
+        TONGUE_MAGIC, TONGUE_VERSION,
+        int(enabled) | (TONGUE_MOUTH_EVIDENCE if enabled and mouth_evidence else 0), 0,
         # One vector operation replaces twelve scalar NumPy dispatches. Keep
         # clipping in float64 before the original float32 wire conversion,
         # including the existing NaN and infinity behavior.
@@ -254,6 +261,16 @@ def smooth_tongue_output(
     ).astype(np.float32)
 
 
+def _exclusive_tongue_directions(values: np.ndarray) -> np.ndarray:
+    """Keep the signed motion while sending only one blendshape per axis."""
+    packet = values.copy()
+    for positive, negative in TONGUE_DIRECTION_PAIRS:
+        signed = float(values[positive]) - float(values[negative])
+        packet[positive] = max(signed, 0.0)
+        packet[negative] = max(-signed, 0.0)
+    return packet
+
+
 class TongueBroadcaster:
     """Opt-in UDP override; disabled or stale packets restore stock tracking."""
 
@@ -265,6 +282,9 @@ class TongueBroadcaster:
         self._closed = False
         self._stale = False
         self._last_values: np.ndarray | None = None
+        self._last_sample_at: float | None = None
+        self._last_sent_values: np.ndarray | None = None
+        self._last_mouth_evidence = False
         self._last_sent = 0.0
         # The camera can supply up to 72 FPS. Leave enough scheduling margin
         # to publish each new prediction instead of halving faster sessions.
@@ -281,10 +301,16 @@ class TongueBroadcaster:
             self.enabled = not self.enabled
             if not self.enabled:
                 self._send(np.zeros(12, dtype=np.float32), enabled=False)
-                self._last_values = None
-                self._last_sent = 0.0
+                self._reset_output_history()
                 self._stale = False
             return self.enabled
+
+    def _reset_output_history(self) -> None:
+        self._last_values = None
+        self._last_sample_at = None
+        self._last_sent_values = None
+        self._last_mouth_evidence = False
+        self._last_sent = 0.0
 
     def send_prediction(
         self, prediction: "TonguePrediction", target_names: list[str]
@@ -294,49 +320,67 @@ class TongueBroadcaster:
                 return
             # A delayed frame must not renew an override after VRCFT has
             # already restored the native source.
-            age = prediction.pipeline_ms
-            if not np.isfinite(age) or not 0.0 <= age <= TONGUE_MAX_PIPELINE_MS:
+            now = time.perf_counter()
+            state = tongue_output_state(prediction, self.enabled)
+            # A completed result can also age while waiting for this publisher.
+            timestamp_expired = (prediction.sampled_at is not None
+                                 and now > prediction.sampled_at + TONGUE_MAX_PIPELINE_MS / 1000.0)
+            if state == "stale" or timestamp_expired:
                 if not self._stale:
                     self._send(np.zeros(12, dtype=np.float32), enabled=False)
                 self._stale = True
-                self._last_values = None
-                self._last_sent = 0.0
+                self._reset_output_history()
                 return
             self._stale = False
-            self._publish_prediction(prediction, target_names)
+            self._publish_prediction(prediction, target_names, now)
 
     def _publish_prediction(
-        self, prediction: "TonguePrediction", target_names: list[str]
+        self, prediction: "TonguePrediction", target_names: list[str], now: float
     ) -> None:
         target = vrcft_tongue_values(prediction, target_names)
-        now = time.perf_counter()
         # The bridge has restored native tracking once our last packet expires.
         # Treat the next packet as a fresh start so it cannot replay that pose.
         if now > self._last_sent + TONGUE_MAX_PIPELINE_MS / 1000.0:
-            self._last_values = None
+            self._reset_output_history()
+        sampled_at = prediction.sampled_at
+        if sampled_at is None or not 0.0 <= sampled_at <= now:
+            sampled_at = now
+        if self._last_sample_at is not None:
+            sampled_at = max(sampled_at, self._last_sample_at)
         elapsed = (
-            now - self._last_sent
-            if self._last_values is not None else self._first_interval
+            sampled_at - self._last_sample_at
+            if self._last_sample_at is not None else self._first_interval
         )
-        if self._last_values is not None and elapsed < self._minimum_interval:
-            return
         previous = (
             self._last_values if self._last_values is not None
             else np.zeros(12, dtype=np.float32)
         )
         values = smooth_tongue_output(previous, target, elapsed)
-        changed = (
-            self._last_values is None
-            or float(np.max(np.abs(values - self._last_values))) >= 0.002
-        )
-        if not changed and elapsed < self._keepalive_interval:
+        # Record a sample even when its output is unchanged. The next movement
+        # has one frame of elapsed time, independently of UDP keepalives.
+        self._last_values = values
+        self._last_sample_at = sampled_at
+        since_sent = now - self._last_sent
+        if self._last_sent_values is not None and since_sent < self._minimum_interval:
             return
-        self._send(values, enabled=True)
-        self._last_values = values.copy()
+        # Preserve signed motion without simultaneously sending opposing shapes.
+        packet = _exclusive_tongue_directions(values)
+        changed = (
+            self._last_sent_values is None
+            or float(np.max(np.abs(packet - self._last_sent_values))) >= 0.002
+            or prediction.mouth_evidence != self._last_mouth_evidence
+        )
+        if not changed and since_sent < self._keepalive_interval:
+            return
+        self._last_mouth_evidence = prediction.mouth_evidence
+        self._send(packet, enabled=True)
+        self._last_sent_values = packet
         self._last_sent = now
 
     def _send(self, values: np.ndarray, *, enabled: bool) -> None:
-        self._socket.sendto(encode_tongue_packet(values, enabled), self._address)
+        self._socket.sendto(encode_tongue_packet(
+            values, enabled, mouth_evidence=self._last_mouth_evidence,
+        ), self._address)
 
     def close(self) -> None:
         with self._lock:
@@ -365,6 +409,8 @@ class TonguePrediction:
     worker_cpu_ms: float = 0.0
     preprocess_ms: float = 0.0
     transfer_ms: float = 0.0
+    sampled_at: float | None = None
+    mouth_evidence: bool = False
 
 
 class TongueVisibilityHold:
@@ -376,6 +422,22 @@ class TongueVisibilityHold:
         self._last_confident_at: float | None = None
         self._last_confident_values: np.ndarray | None = None
         self._last_confident_strength = 0.0
+        self._absent_since: float | None = None
+
+    def confirm_retraction(self, both_absent: bool, now: float) -> bool:
+        """End the hold after sustained, independently confirmed retraction."""
+        if not both_absent:
+            self._absent_since = None
+            return False
+        if self._absent_since is None:
+            self._absent_since = now
+            return False
+        if now - self._absent_since < TONGUE_RETRACTION_CONFIRM_SECONDS:
+            return False
+        self.visible = False
+        self._last_confident_at = None
+        self._last_confident_values = None
+        return True
 
     def update(
         self, strength: float, threshold: float, values: np.ndarray, now: float
@@ -407,6 +469,7 @@ class TongueMotionFilter:
 
     def __init__(self, smoothing: float, target_names: list[str]) -> None:
         self.smoothing = float(np.clip(smoothing, 0.05, 1.0))
+        self._visibility_index = target_names.index("visibility") if "visibility" in target_names else None
         self._motion = np.asarray([
             name not in {"visibility", "cheekPuffLeft", "cheekPuffRight"}
             for name in target_names
@@ -414,7 +477,7 @@ class TongueMotionFilter:
         self._values: np.ndarray | None = None
         self._updated_at: float | None = None
 
-    def update(self, values: np.ndarray, now: float) -> np.ndarray:
+    def update(self, values: np.ndarray, now: float, *, confirmed_retraction: bool = False) -> np.ndarray:
         values = np.asarray(values, dtype=np.float32)
         if values.shape != self._motion.shape or not np.all(np.isfinite(values)):
             raise ValueError("Tongue model returned invalid expression values")
@@ -429,6 +492,10 @@ class TongueMotionFilter:
             elapsed = min(max(now - self._updated_at, 0.001), 0.10)
             alpha = 1.0 - np.power(1.0 - alpha, elapsed * 24.0)
             self._values += alpha * (values - self._values)
+        if confirmed_retraction and self._visibility_index is not None:
+            # Old visibility must not re-admit the pose on the next uncertain
+            # frame. Only visibility snaps; the output still slews to zero.
+            self._values[self._visibility_index] = values[self._visibility_index]
         self._updated_at = now
         return self._values.copy()
 
@@ -442,10 +509,18 @@ class LiveTongueModelPreview:
         smoothing: float = 0.35,
         visibility_mode: str = "weighted",
         camera_weight: float | None = None,
+        *,
+        cpu_thread_limit: int | None = None,
     ) -> None:
         self.checkpoint_path = Path(checkpoint_path).resolve()
         device_name = validated_torch_device_name(torch, device_name)
         self.device = torch.device(device_name)
+        # The live receiver has its own process. Budget its CPU kernels before
+        # constructing either model, respecting an explicitly configured runtime.
+        if (self.device.type == "cpu" and cpu_thread_limit is not None
+                and not any(os.environ.get(key) for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS"))
+                and torch.get_num_threads() > cpu_thread_limit):
+            torch.set_num_threads(cpu_thread_limit)
         # Older personal exports may contain a frozen camera-cheek wrapper.
         # Use its original tongue tensors only, without evaluating that head.
         checkpoint = tongue_parent(load_model_checkpoint(self.checkpoint_path))
@@ -521,13 +596,12 @@ class LiveTongueModelPreview:
         # Match the cache/trainer order. Contrast is part of the checkpoint's
         # input contract, so legacy weights continue to receive raw pixels.
         cameras = preprocess_stereo_images(cameras, preprocessing)
-        # The resized float buffer is owned here. Normalize it in place so
-        # each branch avoids another equally sized float32 allocation.
-        normalized = cameras.astype(np.float32)[None]
-        normalized /= 255.0
+        # All possible byte values have an exact entry using the training
+        # normalization. Stack the two views vertically for a single-channel LUT.
+        normalized = cv2.LUT(cameras.reshape(-1, image_size), _NORMALIZED_PIXEL)
         # Stream ordering protects both model inputs. Waiting for upload here
         # would also wait for any queued gate kernels before direction runs.
-        return torch.from_numpy(normalized).to(
+        return torch.from_numpy(normalized.reshape(1, 2, image_size, image_size)).to(
             self.device, non_blocking=self.device.type == "cuda",
         )
 
@@ -539,6 +613,8 @@ class LiveTongueModelPreview:
         strip: np.ndarray,
         factory_sample: dict[str, object] | None,
         factory_names: list[str],
+        *,
+        sampled_at: float | None = None,
     ) -> TonguePrediction:
         if strip.shape not in ((400, 800), (400, 1200)):
             raise ValueError(
@@ -579,19 +655,32 @@ class LiveTongueModelPreview:
             transfer_ms = (time.perf_counter() - transfer_started) * 1000.0
         completed_at = time.perf_counter()
         inference_ms = (completed_at - started) * 1000.0
+        # Queue or GPU jitter may move completion times independently of the
+        # face movement. Advance pose filters on the incoming frame clock.
+        frame_at = sampled_at if sampled_at is not None and 0 <= sampled_at <= completed_at else completed_at
+        if self._last_prediction_at is not None:
+            frame_at = max(frame_at, self._last_prediction_at)
         if (self._last_prediction_at is not None
-                and completed_at > self._last_prediction_at + TONGUE_MAX_PIPELINE_MS / 1000.0):
+                and frame_at > self._last_prediction_at + TONGUE_MAX_PIPELINE_MS / 1000.0):
             self.reset_temporal_state()
         elif self.visibility_mode != self._last_visibility_mode:
             # A hold belongs to the visibility rule that admitted the pose.
             self._visibility_hold = TongueVisibilityHold(self._visibility_hold.hold_seconds)
-        self._last_prediction_at = completed_at
+        self._last_prediction_at = frame_at
         self._last_visibility_mode = self.visibility_mode
-        smoothed = self._motion_filter.update(values, completed_at)
         native, native_status = _native_tongue_reference(
             factory_sample, factory_names, time.monotonic_ns()
         )
-        visibility = float(smoothed[self.target_names.index("visibility")])
+        visibility_index = self.target_names.index("visibility")
+        absence_cutoff = self.threshold * .25
+        corroborated_absence = (
+            self.visibility_mode in {"weighted", "agreement"}
+            and native_status == "available" and native <= absence_cutoff
+            and values[visibility_index] <= absence_cutoff
+        )
+        confirmed = self._visibility_hold.confirm_retraction(corroborated_absence, frame_at)
+        smoothed = self._motion_filter.update(values, frame_at, confirmed_retraction=confirmed)
+        visibility = float(smoothed[visibility_index])
         if self.visibility_mode == "camera":
             fused = visibility
         elif self.visibility_mode == "native":
@@ -601,8 +690,13 @@ class LiveTongueModelPreview:
         else:
             fused = self.camera_weight * visibility + (1.0 - self.camera_weight) * native
         visible, fused, output_values = self._visibility_hold.update(
-            fused, self.threshold, smoothed, completed_at
+            fused, self.threshold, smoothed, frame_at
         )
+        # Lip closure changes another expression. Only allow it when the
+        # pose also passes the conservative camera-plus-native rule, even if
+        # the user's chosen tongue mode accepts it on camera evidence alone.
+        mouth_evidence = bool(visible and native_status == "available"
+                              and 0.6 * float(output_values[visibility_index]) + 0.4 * native >= 0.5)
         return TonguePrediction(
             values=output_values,
             native_tongue_out=native,
@@ -612,6 +706,7 @@ class LiveTongueModelPreview:
             native_status=native_status,
             preprocess_ms=preprocess_ms,
             transfer_ms=transfer_ms,
+            mouth_evidence=mouth_evidence,
         )
 
     def render(
@@ -703,6 +798,7 @@ class TongueInferenceWorker:
         self._completed_frames = 0
         self._completed_at = 0.0
         self._preview_image: np.ndarray | None = None
+        self._stale_preview_image: np.ndarray | None = None
         self._preview_rendered_at = 0.0
         self._preview_interval = 1.0 / 12.0
         self._output_state: str | None = None
@@ -723,18 +819,23 @@ class TongueInferenceWorker:
         strip: np.ndarray,
         factory_sample: dict[str, object] | None,
         factory_names: list[str],
+        *,
+        received_at: float | None = None,
     ) -> None:
+        if received_at is None:
+            received_at = time.perf_counter()
         with self._condition:
             if not self._running:
                 return
             if self._pending is not None:
                 self._dropped_frames += 1
+            else:
+                self._condition.notify()
             # The ndarray keeps its immutable payload bytes alive. Replacing
             # this one-slot pending item intentionally discards stale work.
             self._pending = (
-                strip, factory_sample, list(factory_names), time.perf_counter()
+                strip, factory_sample, list(factory_names), received_at
             )
-            self._condition.notify()
 
     def latest(self) -> tuple[TonguePrediction | None, np.ndarray | None]:
         with self._condition:
@@ -743,9 +844,28 @@ class TongueInferenceWorker:
             if self._latest is None:
                 return None, None
             prediction, image = self._latest
-            return replace(
-                prediction, age_ms=max(0.0, time.perf_counter() - self._completed_at) * 1000.0
-            ), image
+            now = time.perf_counter()
+            prediction = replace(
+                prediction, age_ms=max(0.0, now - self._completed_at) * 1000.0
+            )
+            source_expired = (prediction.sampled_at is not None and
+                              not 0.0 <= (now - prediction.sampled_at) * 1000.0 <= TONGUE_MAX_PIPELINE_MS)
+            if (self.render_preview and image is not None
+                    and (source_expired or tongue_output_state(prediction, True) == "stale")):
+                # Returning None leaves OpenCV's previous pose on screen. Build
+                # one empty status panel instead, without rendering old values
+                # or adding work to inference and avatar publication.
+                if self._stale_preview_image is None:
+                    height = max(760, 205 + len(self.preview.target_names) * 46 + 60)
+                    self._stale_preview_image = np.zeros((height, 1100, 3), dtype=np.uint8)
+                    cv2.putText(self._stale_preview_image, "Quest Pro personalized tongue preview", (24, 42),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.86, (240, 240, 240), 2, cv2.LINE_AA)
+                    cv2.putText(self._stale_preview_image, "TRACKING STALE - waiting for fresh tongue data", (24, 118),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.68, (50, 175, 255), 2, cv2.LINE_AA)
+                    cv2.putText(self._stale_preview_image, "Previous pose cleared. Q stops camera tracking.", (24, 160),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (170, 170, 170), 1, cv2.LINE_AA)
+                image = self._stale_preview_image
+            return prediction, image
 
     def close(self) -> None:
         self._stop_event.set()
@@ -772,27 +892,50 @@ class TongueInferenceWorker:
                         if delay > 0:
                             self._condition.wait(timeout=delay)
                             continue
-                    strip, factory_sample, factory_names, submitted_at = self._pending
+                    strip, factory_sample, factory_names, received_at = self._pending
                     self._pending = None
-                    dropped = self._dropped_frames
-                    if self._cadence is not None:
-                        self._cadence.started(time.perf_counter())
+                    started = time.perf_counter()
+                    age_ms = (started - received_at) * 1000.0
+                    expired = not 0.0 <= age_ms <= TONGUE_MAX_PIPELINE_MS
+                    if expired:
+                        self._dropped_frames += 1
+                    elif self._cadence is not None:
+                        self._cadence.started(started)
                 cpu_started = time.thread_time()
-                prediction = self.preview.predict(
-                    strip, factory_sample, factory_names
-                )
-                prediction = replace(
-                    prediction,
-                    pipeline_ms=(time.perf_counter() - submitted_at) * 1000.0,
-                    dropped_frames=dropped,
-                    worker_cpu_ms=(time.thread_time() - cpu_started) * 1000,
-                )
+                if expired:
+                    # Report the drop and relinquish the overlay without running either model.
+                    prediction = TonguePrediction(
+                        np.zeros(len(self.preview.target_names), dtype=np.float32), 0, 0, False, 0,
+                    )
+                else:
+                    prediction = self.preview.predict(
+                        strip, factory_sample, factory_names, sampled_at=received_at,
+                    )
                 # Stop may arrive while a GPU call is still running. Serialize
                 # publication with close so that call cannot renew an override
                 # after the receiver has requested shutdown.
                 with self._condition:
                     if not self._running:
                         return
+                    completed_at = time.perf_counter()
+                    prediction = replace(
+                        prediction,
+                        pipeline_ms=(completed_at - received_at) * 1000.0,
+                        dropped_frames=self._dropped_frames,
+                        worker_cpu_ms=(time.thread_time() - cpu_started) * 1000,
+                        sampled_at=received_at,
+                    )
+                    self.broadcaster.send_prediction(prediction, self.preview.target_names)
+                    # The publisher may wait for a concurrent toggle or shutdown.
+                    # Include that wait in status and discard a rejected pose's history.
+                    completed_at = time.perf_counter()
+                    if not expired:
+                        self._completed_frames += 1
+                    prediction = replace(
+                        prediction,
+                        pipeline_ms=(completed_at - received_at) * 1000.0,
+                        completed_frames=self._completed_frames,
+                    )
                     if (
                         not np.isfinite(prediction.pipeline_ms)
                         or not 0.0 <= prediction.pipeline_ms <= TONGUE_MAX_PIPELINE_MS
@@ -801,9 +944,6 @@ class TongueInferenceWorker:
                         # A rejected slow pose must not reappear in a subsequent
                         # fresh hidden frame through either of those histories.
                         self.preview.reset_temporal_state()
-                    self.broadcaster.send_prediction(
-                        prediction, self.preview.target_names
-                    )
                     output_state = tongue_output_state(prediction, self.broadcaster.enabled)
                     # Hidden is an ordinary tongue pose. Report only slow-frame
                     # transitions and recovery, rather than every appearance.
@@ -838,14 +978,12 @@ class TongueInferenceWorker:
                             flush=True,
                         )
                         self._reported_native_source_unknown = True
-                    self._completed_frames += 1
-                    self._completed_at = time.perf_counter()
-                    prediction = replace(prediction, completed_frames=self._completed_frames)
+                    self._completed_at = completed_at
                     self._latest = (prediction, self._preview_image)
                 # Avatar output follows every prediction; rendering diagnostic
                 # bars only needs 12 FPS and must not consume the camera rate.
                 now = time.perf_counter()
-                if self.render_preview and (
+                if self.render_preview and not expired and (
                     self._preview_image is None
                     or now - self._preview_rendered_at >= self._preview_interval
                 ):

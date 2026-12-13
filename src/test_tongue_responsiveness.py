@@ -6,6 +6,7 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
+import cv2
 import numpy as np
 import torch
 
@@ -104,6 +105,92 @@ class TongueResponsivenessTests(unittest.TestCase):
         self.assertFalse(prediction.visible)
         self.assertEqual(prediction.fused_visibility, 0.0)
 
+    def test_pose_filters_follow_frame_cadence_when_inference_completion_jitters(self):
+        strip = np.zeros((400, 800), np.uint8)
+        results = []
+        for completion_gap in (.002, .12):
+            preview = self._sequence_preview([(0.8, 0.5, 0.05), (0.78, 0.49, 0.07)],
+                                             visibility_mode="camera")
+            with mock.patch("tongue_model_preview.time.perf_counter", return_value=10.005):
+                preview.predict(strip, None, [], sampled_at=10.0)
+            frame_at = 10 + 1 / 72
+            with mock.patch("tongue_model_preview.time.perf_counter", return_value=frame_at + completion_gap):
+                prediction = preview.predict(strip, None, [], sampled_at=frame_at)
+            results.append(prediction)
+        np.testing.assert_array_equal(results[0].values, results[1].values)
+        self.assertEqual(results[0].fused_visibility, results[1].fused_visibility)
+
+    def test_confirmed_retraction_releases_early_without_reopening_from_old_confidence(self):
+        strip = np.zeros((400, 800), np.uint8)
+        names = ["TongueOut"]
+        for mode in ("weighted", "agreement", "native", "camera"):
+            for native_available in (True, False):
+                with self.subTest(mode=mode, native_available=native_available):
+                    poses = [(0.98, 0.6, -0.7), (0.03, 0.04, 0), (0.03, 0.04, 0),
+                             (0.03, 0.04, 0), (0.30, 0.1, 0)]
+                    preview = self._sequence_preview(poses, smoothing=0.12, visibility_mode=mode)
+                    results = []
+                    for step, values in enumerate(poses):
+                        sampled_at = 10 + step / 24
+                        now_ns = round(sampled_at * 1e9)
+                        native = {"arrivalMonotonicNs": now_ns, "faceFlags": 1,
+                                  "values": [1.0 if step == 0 else 0.0]}
+                        with (mock.patch("tongue_model_preview.time.perf_counter", return_value=sampled_at),
+                              mock.patch("tongue_model_preview.time.monotonic_ns", return_value=now_ns)):
+                            results.append(preview.predict(strip,
+                                native if native_available or step == 0 else None, names, sampled_at=sampled_at))
+                    self.assertTrue(all(result.visible for result in results[:3]))
+                    early_release = native_available and mode in {"weighted", "agreement"}
+                    self.assertEqual(results[3].visible, not early_release)
+                    self.assertEqual(results[4].visible, not early_release)
+                    if early_release:
+                        self.assertAlmostEqual(float(results[3].values[0]), poses[3][0])
+
+    def test_single_confirmed_low_sample_keeps_existing_visible_pose(self):
+        strip = np.zeros((400, 800), np.uint8)
+        poses = [(0.98, .6, 0), (.03, .025, 0), (.95, .5, 0)]
+        preview = self._sequence_preview(poses, smoothing=1)
+        for step in range(len(poses)):
+            frame_at = 10 + step / 24
+            now_ns = round(frame_at * 1e9)
+            native = {"arrivalMonotonicNs": now_ns, "faceFlags": 1, "values": [0.0 if step == 1 else 1.0]}
+            with (mock.patch("tongue_model_preview.time.perf_counter", return_value=frame_at),
+                  mock.patch("tongue_model_preview.time.monotonic_ns", return_value=now_ns)):
+                prediction = preview.predict(strip, native, ["TongueOut"], sampled_at=frame_at)
+            self.assertTrue(prediction.visible)
+
+    def test_mouth_closure_requires_conservative_visibility_with_fresh_native_input(self):
+        strip = np.zeros((400, 800), np.uint8)
+        preview = self._sequence_preview([(0.7, 0.7, 0.0)] * 3, visibility_mode="camera")
+        for step, (reference, expected) in enumerate(((0.0, False), (0.5, True), (None, False))):
+            with self.subTest(native=reference):
+                frame_at = 10 + step / 24
+                now_ns = round(frame_at * 1e9)
+                native = (None if reference is None else
+                          {"arrivalMonotonicNs": now_ns, "faceFlags": 1, "values": [reference]})
+                with (mock.patch("tongue_model_preview.time.perf_counter", return_value=frame_at),
+                      mock.patch("tongue_model_preview.time.monotonic_ns", return_value=now_ns)):
+                    prediction = preview.predict(strip, native, ["TongueOut"], sampled_at=frame_at)
+                self.assertTrue(prediction.visible)
+                self.assertEqual(prediction.mouth_evidence, expected)
+
+    def test_mouth_evidence_change_publishes_without_waiting_for_keepalive(self):
+        prediction = TonguePrediction(np.asarray([0.1], np.float32), 0.0, 0.7, True, 1.0)
+        with mock.patch("tongue_model_preview.socket.socket") as socket:
+            broadcaster = TongueBroadcaster(enabled=True)
+        try:
+            with mock.patch("tongue_model_preview.time.perf_counter", side_effect=(10.0, 10.04, 10.08, 10.12)):
+                broadcaster.send_prediction(prediction, ["extension"])
+                broadcaster.send_prediction(prediction, ["extension"])
+                broadcaster.send_prediction(replace(prediction, mouth_evidence=True), ["extension"])
+                broadcaster.send_prediction(prediction, ["extension"])
+            broadcaster.toggle()
+            packets = [TONGUE_PACKET.unpack(call.args[0]) for call in socket.return_value.sendto.call_args_list]
+            self.assertEqual([packet[2] for packet in packets], [1, 3, 1, 0])
+            self.assertTrue(all(packet[4:] == packets[0][4:] for packet in packets[:3]))
+        finally:
+            broadcaster.close()
+
     def test_stop_cancels_gpu_wait_without_publishing_or_worker_error(self):
         entered = threading.Event()
 
@@ -113,7 +200,7 @@ class TongueResponsivenessTests(unittest.TestCase):
             def set_readback_cancelled(self, cancelled):
                 self.cancelled = cancelled
 
-            def predict(self, *_):
+            def predict(self, *_, sampled_at=None):
                 entered.set()
                 while not self.cancelled():
                     time.sleep(.001)
@@ -133,7 +220,7 @@ class TongueResponsivenessTests(unittest.TestCase):
         class Preview:
             target_names = ["extension"]
 
-            def predict(self, *_):
+            def predict(self, *_, sampled_at=None):
                 time.sleep(.02)
                 return TonguePrediction(np.asarray([0.7]), 0, 1, True, 1)
 
@@ -227,6 +314,60 @@ class TongueResponsivenessTests(unittest.TestCase):
         finally:
             broadcaster.close()
 
+    def test_direction_reversals_send_one_side_and_preserve_signed_motion(self):
+        names = ["extension", "vertical", "horizontal", "twist", "curl_up"]
+        pairs = ((1, 2), (4, 3), (11, 10))
+        for fps in (24, 48, 72):
+            with self.subTest(fps=fps), mock.patch("tongue_model_preview.socket.socket") as socket:
+                broadcaster = TongueBroadcaster(enabled=True)
+                previous = np.zeros(12, np.float32)
+                saw_legacy_overlap = False
+                try:
+                    for frame in range(2 * fps):
+                        direction = 0.82 if frame < fps else -0.67
+                        target = np.zeros(12, np.float32)
+                        target[0], target[7] = 0.32, 0.4
+                        for positive, negative in pairs:
+                            target[positive], target[negative] = max(direction, 0), max(-direction, 0)
+                        now = 10 + frame / fps
+                        previous = smooth_tongue_output(previous, target, 1 / fps if frame else 1 / 24)
+                        values = np.asarray([0.32, direction, direction, direction, 0.4], np.float32)
+                        prediction = TonguePrediction(values, 0.0, 0.9, True, 1.0)
+                        with mock.patch("tongue_model_preview.time.perf_counter", return_value=now):
+                            broadcaster.send_prediction(prediction, names)
+                        packet = TONGUE_PACKET.unpack(socket.return_value.sendto.call_args.args[0])[4:]
+                        self.assertAlmostEqual(packet[0], previous[0], places=5)
+                        self.assertAlmostEqual(packet[7], previous[7], places=5)
+                        for positive, negative in pairs:
+                            saw_legacy_overlap |= bool(previous[positive] and previous[negative])
+                            self.assertFalse(packet[positive] and packet[negative])
+                            self.assertAlmostEqual(packet[positive] - packet[negative],
+                                                   previous[positive] - previous[negative], places=5)
+                finally:
+                    broadcaster.close()
+                self.assertTrue(saw_legacy_overlap)
+
+    def test_motion_after_quiet_frames_uses_sample_time_instead_of_udp_time(self):
+        names = ["extension"]
+        for quiet_frames in (1, 14, 32):
+            with self.subTest(quiet_frames=quiet_frames), mock.patch("tongue_model_preview.socket.socket") as socket:
+                broadcaster = TongueBroadcaster(enabled=True)
+                try:
+                    for frame in range(quiet_frames + 1):
+                        sampled_at = 10 + frame / 72
+                        extension = 1.0 if frame == quiet_frames else 0.0
+                        prediction = TonguePrediction(np.asarray([extension], np.float32),
+                                                      0.0, 0.9, True, 1.0, sampled_at=sampled_at)
+                        # Final inference completes a little later than the
+                        # quiet ones. Publication jitter cannot alter the step.
+                        now = sampled_at + (0.023 if extension else 0.002)
+                        with mock.patch("tongue_model_preview.time.perf_counter", return_value=now):
+                            broadcaster.send_prediction(prediction, names)
+                    packet = TONGUE_PACKET.unpack(socket.return_value.sendto.call_args.args[0])[4:]
+                    self.assertAlmostEqual(packet[0], 10 / 72, places=6)
+                finally:
+                    broadcaster.close()
+
     def test_output_rise_and_fall_are_short_but_analog(self):
         for fps in (24, 48, 72):
             with self.subTest(fps=fps):
@@ -315,6 +456,23 @@ class TongueResponsivenessTests(unittest.TestCase):
         finally:
             broadcaster.close()
 
+    def test_delayed_publication_uses_both_elapsed_result_age_and_source_timestamp(self):
+        with mock.patch("tongue_model_preview.socket.socket"):
+            broadcaster = TongueBroadcaster(enabled=True)
+        broadcaster._send = mock.Mock()
+        fresh = TonguePrediction(np.asarray([.7]), 0, 1, True, 1, pipeline_ms=10)
+        try:
+            with mock.patch("tongue_model_preview.time.perf_counter", return_value=20):
+                for expired in (replace(fresh, age_ms=295), replace(fresh, sampled_at=19.65)):
+                    broadcaster.send_prediction(replace(fresh, sampled_at=19.99), ["extension"])
+                    broadcaster.send_prediction(expired, ["extension"])
+                    broadcaster.send_prediction(expired, ["extension"])
+                broadcaster.send_prediction(fresh, ["extension"])
+            self.assertEqual([call.kwargs["enabled"] for call in broadcaster._send.call_args_list],
+                             [True, False, True, False, True])
+        finally:
+            broadcaster.close()
+
     def test_rejected_stale_pose_cannot_seed_a_fresh_hidden_pose(self):
         for smoothing in (0.35, 1.0):
             with self.subTest(smoothing=smoothing):
@@ -378,7 +536,7 @@ class TongueResponsivenessTests(unittest.TestCase):
         class Preview:
             target_names = ["extension"]
 
-            def predict(self, *_):
+            def predict(self, *_, sampled_at=None):
                 return TonguePrediction(np.asarray([0.7]), 0, 1, True, 1)
 
             def render(self, *_args, **_kwargs):
@@ -407,7 +565,7 @@ class TongueResponsivenessTests(unittest.TestCase):
         class Preview:
             target_names = ["extension"]
 
-            def predict(self, *_):
+            def predict(self, *_, sampled_at=None):
                 return TonguePrediction(np.asarray([0.7]), 0, 1, True, 1,
                                         native_status="source-unknown")
 
@@ -441,7 +599,7 @@ class TongueResponsivenessTests(unittest.TestCase):
             def __init__(self):
                 self.render_count = 0
 
-            def predict(self, *_):
+            def predict(self, *_, sampled_at=None):
                 return TonguePrediction(np.asarray([0.7]), 0, 1, True, 1)
 
             def render(self, *_args, **_kwargs):
@@ -471,6 +629,63 @@ class TongueResponsivenessTests(unittest.TestCase):
                 self.assertIsNotNone(image)
             finally:
                 worker.close()
+
+    def test_preview_expiry_replaces_pose_once_and_fresh_results_resume(self):
+        preview = mock.Mock(target_names=["extension"])
+        broadcaster = mock.Mock(enabled=False)
+        image = np.full((760, 1100, 3), 127, np.uint8)
+        prediction = TonguePrediction(np.asarray([0.7]), 0, 1, True, 1,
+                                      pipeline_ms=50, sampled_at=10.0)
+        with mock.patch("tongue_model_preview.threading.Thread.start"):
+            worker = TongueInferenceWorker(preview, broadcaster)
+        worker._latest = (prediction, image)
+        worker._completed_at = 10.05
+        try:
+            with mock.patch("tongue_model_preview.time.perf_counter", return_value=10.2):
+                fresh, shown = worker.latest()
+            self.assertIs(shown, image)
+            self.assertTrue(fresh.visible)
+            with (mock.patch("tongue_model_preview.time.perf_counter", return_value=10.301),
+                  mock.patch("tongue_model_preview.cv2.putText", wraps=cv2.putText) as put_text):
+                stale, cleared = worker.latest()
+                _, repeated = worker.latest()
+            self.assertIsNot(cleared, image)
+            self.assertIs(cleared, repeated)
+            self.assertTrue(any("TRACKING STALE" in call.args[1] for call in put_text.call_args_list))
+            self.assertEqual(put_text.call_count, 3)
+            self.assertFalse(np.any(cleared[205:]))  # Old pose bars are absent.
+            self.assertTrue(stale.visible)  # Presentation must not alter inference.
+            np.testing.assert_array_equal(stale.values, prediction.values)
+            worker._latest = (replace(prediction, sampled_at=10.4), image)
+            worker._completed_at = 10.45
+            with mock.patch("tongue_model_preview.time.perf_counter", return_value=10.5):
+                _, recovered = worker.latest()
+            self.assertIs(recovered, image)
+            preview.render.assert_not_called()
+            broadcaster.send_prediction.assert_not_called()
+        finally:
+            worker.close()
+
+    def test_preview_expiry_checks_source_and_pipeline_without_headless_rendering(self):
+        for render_preview in (False, True):
+            for pipeline_ms, sampled_at in ((301, None), (1, 9.0)):
+                with self.subTest(render_preview=render_preview, pipeline_ms=pipeline_ms):
+                    preview = mock.Mock(target_names=["extension"])
+                    with mock.patch("tongue_model_preview.threading.Thread.start"):
+                        worker = TongueInferenceWorker(preview, mock.Mock(enabled=True), render_preview=render_preview)
+                    worker._completed_at = 10.0
+                    worker._latest = (TonguePrediction(np.asarray([0.7]), 0, 1, True, 1,
+                                                      pipeline_ms=pipeline_ms, sampled_at=sampled_at),
+                                      np.ones((760, 1100, 3), np.uint8) if render_preview else None)
+                    try:
+                        with (mock.patch("tongue_model_preview.time.perf_counter", return_value=10.0),
+                              mock.patch("tongue_model_preview.cv2.putText", wraps=cv2.putText) as put_text):
+                            _, image = worker.latest()
+                        self.assertEqual(image is not None, render_preview)
+                        self.assertEqual(put_text.call_count, 3 if render_preview else 0)
+                        preview.render.assert_not_called()
+                    finally:
+                        worker.close()
 
 
 if __name__ == "__main__":
