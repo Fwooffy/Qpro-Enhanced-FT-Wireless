@@ -19,19 +19,23 @@ web.Start();
 const string clientName = "VRChat-Client-ABCD";
 var service = new VrchatOscService(clientName, (IPEndPoint)web.LocalEndpoint);
 int gamePort = ((IPEndPoint)game.Client.LocalEndPoint!).Port;
-int cameraPort;
-using (var reservation = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
-    cameraPort = ((IPEndPoint)reservation.Client.LocalEndPoint!).Port;
+int steamPort, tonguePort;
+using (var steamReservation = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+using (var tongueReservation = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+{
+    steamPort = ((IPEndPoint)steamReservation.Client.LocalEndPoint!).Port;
+    tonguePort = ((IPEndPoint)tongueReservation.Client.LocalEndPoint!).Port;
+}
 bool visible = false, native = false;
 int waitingTicks = 0, fullReads = 0;
 var acceptingInput = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 var host = JsonSerializer.Serialize(new { NAME = clientName, OSC_IP = "127.0.0.1", OSC_PORT = gamePort, OSC_TRANSPORT = "UDP" });
 var serving = Serve();
-var ports = new VrchatFacePorts(cameraPort, 0, 0, 0, null);
-var destination = new IPEndPoint(IPAddress.Loopback, cameraPort);
+var ports = new VrchatFacePorts(steamPort, 0, tonguePort, 0, null);
+var destination = new IPEndPoint(IPAddress.Loopback, steamPort);
 var selection = new VrchatFaceSelection(false, false, false, false, false, false);
 var source = new VrchatFaceSource(true, "unused", ports, () => Environment.TickCount64, false,
-    enableGaze: false, enableTongue: false, enablePupils: false);
+    enableGaze: false, enableTongue: true, enablePupils: false);
 source.SetFaceAdjustments(selection);
 var session = new VrchatFaceSession(() => { Interlocked.Increment(ref fullReads); return source.Read(); },
     source, status =>
@@ -53,6 +57,15 @@ try
     SendJaw(.75f);
     byte[] jaw = await Receive("/avatar/parameters/v2/JawOpen");
     Check(Math.Abs(BinaryPrimitives.ReadSingleBigEndian(jaw.AsSpan(^4)) - .75f) < .001f, "Steam Link jaw arrived at the advertised port.");
+    session.UpdateSelection(selection with { Tongue = true });
+    SendJaw(.68f, .70f);
+    await Receive("/avatar/parameters/v2/MouthClosed", packet => FloatValue(packet) == .70f);
+    SendTongue(3);
+    await Receive("/avatar/parameters/v2/MouthClosed", packet => FloatValue(packet) == 0f);
+    SendJaw(.64f, .70f);
+    await Receive("/avatar/parameters/v2/JawOpen", packet => FloatValue(packet) == .64f);
+    SendTongue(0);
+    await Receive("/avatar/parameters/v2/MouthClosed", packet => FloatValue(packet) == .70f);
     session.UpdateSelection(selection with { CheekPuff = true });
     SendJaw(.5f);
     await Receive("/avatar/parameters/v2/JawOpen", packet => BinaryPrimitives.ReadSingleBigEndian(packet.AsSpan(^4)) == .5f);
@@ -63,16 +76,25 @@ try
     SendJaw(.6f);
     byte[] blob = await Receive("/tracking/face/v1");
     Check(BlobJaw(blob) == 153, "An avatar switch changes the output format without restarting.");
+    session.UpdateSelection(selection with { Tongue = true });
+    SendJaw(.6f, .7f);
+    await Receive("/tracking/face/v1", packet => BlobJaw(packet) == 153 && BlobClosure(packet) == 178);
+    SendTongue(3);
+    await Receive("/tracking/face/v1", packet => BlobJaw(packet) == 153 && BlobClosure(packet) == 0);
+    SendTongue(0);
+    await Receive("/tracking/face/v1", packet => BlobJaw(packet) == 153 && BlobClosure(packet) == 178);
+    session.UpdateSelection(selection);
     blob = await Receive("/tracking/face/v1", p => BlobJaw(p) == 0);
     Check(BlobJaw(blob) == 0, "A silent source releases the old expression.");
     SendJaw(.8f);
     await Receive("/tracking/face/v1", p => BlobJaw(p) == 204);
     await Task.WhenAll(session.StopAsync(), session.StopAsync()).WaitAsync(token);
     await Receive("/tracking/face/v1", p => BlobJaw(p) == 0);
-    using var reopened = new UdpClient(new IPEndPoint(IPAddress.Loopback, cameraPort));
+    using var reopened = new UdpClient(new IPEndPoint(IPAddress.Loopback, steamPort));
+    using var reopenedTongue = new UdpClient(new IPEndPoint(IPAddress.Loopback, tonguePort));
     Check(true, "Stop resets the avatar and releases Steam's local port for a new session.");
 
-    Console.WriteLine("Direct session integration passed: late startup, Steam input, HTTP OSCQuery, UDP output, avatar change, source loss and Stop.");
+    Console.WriteLine("Direct session integration passed: late startup, Steam input, tongue and mouth output, HTTP OSCQuery, UDP output, avatar change, source loss and Stop.");
 }
 finally
 {
@@ -94,7 +116,7 @@ async Task Serve()
         string? request = await reader.ReadLineAsync(token);
         while (await reader.ReadLineAsync(token) is { Length: > 0 }) { }
         bool full = Volatile.Read(ref native);
-        var tree = """{"FULL_PATH":"/","CONTENTS":{"avatar":{"FULL_PATH":"/avatar","CONTENTS":{"avatarfullfacetracking":{"FULL_PATH":"/avatar/avatarfullfacetracking","ACCESS":1,"TYPE":"T","VALUE":[FLAG]},"parameters":{"FULL_PATH":"/avatar/parameters","CONTENTS":{"v2":{"FULL_PATH":"/avatar/parameters/v2","CONTENTS":{"JawOpen":{"FULL_PATH":"/avatar/parameters/v2/JawOpen","ACCESS":3,"TYPE":"f"}}}}}}}}}"""
+        var tree = """{"FULL_PATH":"/","CONTENTS":{"avatar":{"FULL_PATH":"/avatar","CONTENTS":{"avatarfullfacetracking":{"FULL_PATH":"/avatar/avatarfullfacetracking","ACCESS":1,"TYPE":"T","VALUE":[FLAG]},"parameters":{"FULL_PATH":"/avatar/parameters","CONTENTS":{"v2":{"FULL_PATH":"/avatar/parameters/v2","CONTENTS":{"JawOpen":{"FULL_PATH":"/avatar/parameters/v2/JawOpen","ACCESS":3,"TYPE":"f"},"MouthClosed":{"FULL_PATH":"/avatar/parameters/v2/MouthClosed","ACCESS":3,"TYPE":"f"}}}}}}}}}"""
             .Replace("FLAG", full ? "true" : "false");
         string body = request?.Contains("HOST_INFO", StringComparison.Ordinal) == true ? host : tree;
         byte[] response = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
@@ -102,9 +124,11 @@ async Task Serve()
     }
 }
 
-void SendJaw(float strength)
+void SendJaw(float strength, float closure = 0f)
 {
-    foreach (var (path, value) in new[] { ("/sl/xrfb/facec/LowerFace", 1f), ("/sl/xrfb/facew/JawDrop", strength) })
+    foreach (var (path, value) in new[] {
+        ("/sl/xrfb/facec/LowerFace", 1f), ("/sl/xrfb/facew/JawDrop", strength), ("/sl/xrfb/facew/LipsToward", closure)
+    })
     {
         int offset = (path.Length + 4) & ~3;
         byte[] data = new byte[offset + 8];
@@ -115,6 +139,18 @@ void SendJaw(float strength)
         streamer.Send(data, destination);
     }
 }
+
+void SendTongue(byte flags)
+{
+    byte[] packet = new byte[56];
+    "QPTO"u8.CopyTo(packet);
+    packet[4] = 1;
+    packet[5] = flags;
+    BinaryPrimitives.WriteSingleLittleEndian(packet.AsSpan(8), .6f);
+    streamer.Send(packet, new IPEndPoint(IPAddress.Loopback, tonguePort));
+}
+
+static float FloatValue(byte[] packet) => BinaryPrimitives.ReadSingleBigEndian(packet.AsSpan(^4));
 
 async Task<byte[]> Receive(string address, Func<byte[], bool>? accepts = null)
 {
@@ -128,6 +164,7 @@ async Task<byte[]> Receive(string address, Func<byte[], bool>? accepts = null)
 }
 
 static byte BlobJaw(byte[] packet) => packet[20 + 4 + 4 + 36];
+static byte BlobClosure(byte[] packet) => packet[20 + 4 + 4 + 43];
 
 async Task WaitUntil(Func<bool> condition)
 {
