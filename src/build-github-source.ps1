@@ -4,6 +4,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
+. (Join-Path $root 'tools\calibration-pose-assets.ps1')
+$calibrationPoseFiles = @(Get-QproCalibrationPoseFiles $root)
 $safeVersion = $Version -replace '[^A-Za-z0-9._-]', '-'
 $distRoot = [System.IO.Path]::GetFullPath((Join-Path $root "dist"))
 $sourceRoot = [System.IO.Path]::GetFullPath((Join-Path $distRoot "QproFaceTracking-$safeVersion-github-source"))
@@ -52,6 +54,8 @@ function Get-QproPublicTestSources([string]$SourceRoot) {
 }
 
 $sourceFiles = @(
+    'tools\calibration-pose-assets.ps1',
+    'tools\render-calibration-poses.py',
     "build-and-run.ps1",
     "camera-transport-recovery.ps1",
     "test_camera_transport_recovery.ps1",
@@ -219,6 +223,7 @@ $sourceFiles = @(
     "tests\cheek-calibration\Program.cs"
 )
 foreach ($file in $sourceFiles) { Copy-SourceFile $file }
+foreach ($file in $calibrationPoseFiles) { Copy-SourceFile $file }
 foreach ($file in @('controller-input.ps1', 'CONTROLLER_INPUT.md',
     'CONTROLLER_INPUT_TEST_NOTES.md', 'HANDS_STARTUP_FIX_NOTES.md', 'HANDS_ADAPTER_FIX_NOTES.md', 'HANDS_RUNTIME_FIX_NOTES.md', 'HANDS_PERFORMANCE_FIX_NOTES.md', 'HANDS_PREFERENCE_FIX_NOTES.md', 'HANDS_NATIVE_CALLBACK_NOTES.md', 'GAZE_ENGINE_TEST_NOTES.md',
     'test_controller_components.py')) { Copy-SourceFile $file }

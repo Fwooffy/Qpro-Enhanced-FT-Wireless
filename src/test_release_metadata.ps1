@@ -14,6 +14,7 @@ foreach ($name in @('Initialize-QproSourcePathNative', 'Test-QproSourceReparseTa
     Import-PureFunction (Join-Path $PSScriptRoot 'vrcft-module-installation.ps1') $name
 }
 Import-PureFunction (Join-Path $PSScriptRoot 'build-github-source.ps1') 'Get-QproPublicTestSources'
+. (Join-Path $PSScriptRoot 'tools\calibration-pose-assets.ps1')
 
 $fixtureParent = [System.IO.Path]::GetFullPath($FixtureRoot).TrimEnd('\', '/')
 $fixture = Join-Path $fixtureParent ('metadata-' + [Guid]::NewGuid().ToString('N'))
@@ -30,6 +31,34 @@ function Assert-Rejected([scriptblock]$Action, [string]$Context) {
     $script:checks++
 }
 try {
+    $poseFolder = Join-Path $fixture 'calibration-poses'
+    New-Item -ItemType Directory -Path $poseFolder | Out-Null
+    $poseKey = '0123456789abcdef01234567'
+    $poseIndex = Join-Path $poseFolder 'index.json'
+    $poseImage = Join-Path $poseFolder ($poseKey + '.png')
+    [IO.File]::WriteAllBytes($poseImage, [byte[]]@(137, 80, 78, 71))
+    [IO.File]::WriteAllText((Join-Path $poseFolder 'private.qpcap'), 'Never exported')
+    [IO.File]::WriteAllText((Join-Path $poseFolder 'unlisted.png'), 'Never exported')
+    $poseHash = (Get-FileHash -LiteralPath $poseImage -Algorithm SHA256).Hash.ToLowerInvariant()
+    $indexStart = '{"schemaVersion":1,"imageSha256":{"' + $poseKey + '.png":"' + $poseHash + '"},"poses":{'
+    [IO.File]::WriteAllText($poseIndex, ($indexStart + '"' + $poseKey + '":"' + $poseKey + '.png"}}'))
+    $poseFiles = @(Get-QproCalibrationPoseFiles $fixture)
+    Assert-Equal 2 $poseFiles.Count 'Pose inventory exports only its index and named image'
+    Assert-Equal $true ($poseFiles -contains ('calibration-poses\' + $poseKey + '.png')) 'Pose image retains portable runtime path'
+    Assert-Equal $false ([bool]($poseFiles | Where-Object { $_ -match 'private|unlisted' })) 'Unlisted/private adjacent files excluded'
+    [IO.File]::WriteAllText($poseIndex, ($indexStart + '"' + $poseKey + '":"' + $poseKey + '.png","abcdef0123456789abcdef01":"' + $poseKey + '.png"}}'))
+    Assert-Equal 2 @(Get-QproCalibrationPoseFiles $fixture).Count 'Shared effective poses copy a single generated image'
+    [IO.File]::WriteAllBytes($poseImage, [byte[]]@(137, 80, 78, 72))
+    Assert-Rejected { Get-QproCalibrationPoseFiles $fixture } 'Mismatched pose image checksum'
+    [IO.File]::WriteAllBytes($poseImage, [byte[]]@(137, 80, 78, 71))
+    foreach ($invalidPoseValue in @('../private.png', ($poseKey + '.npy'), 'elsewhere.png')) {
+        [IO.File]::WriteAllText($poseIndex, ($indexStart + '"' + $poseKey + '":"' + $invalidPoseValue + '"}}'))
+        Assert-Rejected { Get-QproCalibrationPoseFiles $fixture } 'Unsafe or mismatched pose image reference'
+    }
+    [IO.File]::WriteAllText($poseIndex, '{"schemaVersion":1,"poses":{}}')
+    Assert-Rejected { Get-QproCalibrationPoseFiles $fixture } 'Empty pose catalogue'
+    $actualPoseFiles = @(Get-QproCalibrationPoseFiles $PSScriptRoot)
+    Assert-Equal $true ($actualPoseFiles.Count -gt 1) 'Public generated pose catalogue is present'
     $releaseVersion = Get-QproModuleVersion $PSScriptRoot
     $releaseManifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release-manifest.json')) | ConvertFrom-Json
     Assert-Equal 'direct-vrchat-osc' $releaseManifest.faceOutput 'Direct release manifest identifies embedded face output for the Hub updater'
@@ -148,6 +177,7 @@ try {
         Assert-Equal $true ($listedSources -contains ('shared\' + $shared.Name)) 'Every shared C# dependency exported'
     }
     foreach ($required in @('test_rocm_environment_isolation.ps1', 'test_vrcft_module_preflight.ps1',
+        'tools\calibration-pose-assets.ps1', 'tools\render-calibration-poses.py',
         'camera-transport-recovery.ps1', 'test_camera_transport_recovery.ps1', 'test_camera_transport_status.py',
         'test_relay_listener_startup.ps1', 'test_wireless_camera_identity.ps1',
         'release-package.ps1', 'companion_lifecycle.py', 'test_companion_launcher.ps1', 'vd-label-bridge\VirtualDesktopFaceMap.cs',

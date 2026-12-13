@@ -27,6 +27,34 @@ class StagedFolder:
             return stream.read()
 
 
+def validate_calibration_pose_assets(archive, files: set[str], runtime_prefix: str) -> None:
+    prefix = runtime_prefix + "calibration-poses/"
+    index_name = prefix + "index.json"
+    if index_name not in files:
+        raise SystemExit("Missing generated calibration pose index")
+    index = json.loads(archive.read(index_name).decode("utf-8-sig"))
+    poses = index.get("poses")
+    if index.get("schemaVersion") != 1 or not isinstance(poses, dict) or not poses:
+        raise SystemExit("Invalid generated calibration pose index")
+    expected = {index_name}
+    for key, filename in poses.items():
+        if (not re.fullmatch(r"[0-9a-f]{24}", key) or not isinstance(filename, str)
+                or not re.fullmatch(r"[0-9a-f]{24}\.(png|jpg|jpeg)", filename)):
+            raise SystemExit("Calibration pose index contains an unsafe or mismatched image reference")
+        expected.add(prefix + filename)
+    actual = {name for name in files if name.startswith(prefix)}
+    if actual != expected:
+        raise SystemExit("Generated calibration pose inventory differs from its index")
+    checksums = index.get("imageSha256")
+    if not isinstance(checksums, dict) or set(checksums) != set(poses.values()):
+        raise SystemExit("Generated calibration pose checksums do not match the inventory")
+    for filename, checksum in checksums.items():
+        if hashlib.sha256(archive.read(prefix + filename)).hexdigest() != checksum:
+            raise SystemExit(f"Calibration pose checksum mismatch for {filename}")
+    if any(name.startswith(runtime_prefix + "tools/") for name in files):
+        raise SystemExit("Source-only tools entered the runnable release")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("release_path", type=Path)
@@ -87,6 +115,7 @@ def main() -> None:
                     overlap = content[-64:]
         local_modules = {path.stem for path in Path(__file__).resolve().parents[1].glob("*.py")}
         runtime_prefix = f"{root}/QproRuntime/"
+        validate_calibration_pose_assets(archive, files, runtime_prefix)
         release_metadata = json.loads(archive.read(runtime_prefix + "release-manifest.json").decode("utf-8-sig"))
         backup = release_metadata.get("vrcftBackupBundled", False)
         if type(backup) is not bool:

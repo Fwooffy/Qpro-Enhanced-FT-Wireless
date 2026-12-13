@@ -17,6 +17,8 @@ if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
     throw "Release Version must be a stable major.minor.patch version."
 }
 $root = $PSScriptRoot
+. (Join-Path $root 'tools\calibration-pose-assets.ps1')
+$calibrationPoseFiles = @(Get-QproCalibrationPoseFiles $root)
 $safeVersion = $Version -replace '[^A-Za-z0-9._-]', '-'
 $releaseName = if ([string]::IsNullOrWhiteSpace($PackageName)) { "QproFaceTracking.V$safeVersion" } else { $PackageName }
 if ($releaseName -match '[\\/:*?"<>|]' -or $releaseName -in @(".", "..") -or $releaseName.EndsWith(" ") -or $releaseName.EndsWith(".")) {
@@ -274,6 +276,7 @@ $runtimeFiles = @(
     "research\patch_seacliff_independent_axes.py",
     "release-manifest.json"
 )
+$runtimeFiles += $calibrationPoseFiles
 foreach ($file in $runtimeFiles) { Copy-ReleaseFile $file }
 $packagedManifestPath = Join-Path $runtimeRoot 'release-manifest.json'
 $packagedManifest = Get-Content -LiteralPath $packagedManifestPath -Raw | ConvertFrom-Json
@@ -499,6 +502,7 @@ $forbidden = @(
         $_.Extension -in @(".qpcap", ".qplabel", ".jsonl") -or
         $_.Name -eq "bolt-independent-axes.ptl" -or
         $_.Name -eq "GITHUB_PUBLISHING.md" -or
+        $_.FullName -match '\\tools\\' -or
         $_.Name -like "*.csproj" -or
         $_.Name -in @("Program.cs", "TrackingModule.cs", "streamer.c", "relay.c", "injector.c", "build-release.ps1", "build-github-source.ps1", "release-package.ps1") -or
         $_.FullName -match '\\(test_|__pycache__|training\\.+\.(npy|npz))'
